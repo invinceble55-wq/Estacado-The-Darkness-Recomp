@@ -20,6 +20,10 @@ add_executable(runtime_movement_packet_test runtime_movement_packet_test.cpp)
 target_compile_features(runtime_movement_packet_test PRIVATE cxx_std_17)
 add_test(NAME runtime_movement_packet COMMAND runtime_movement_packet_test)
 
+add_executable(runtime_rate_policy_test runtime_rate_policy_test.cpp)
+target_compile_features(runtime_rate_policy_test PRIVATE cxx_std_17)
+add_test(NAME runtime_rate_policy COMMAND runtime_rate_policy_test)
+
 add_executable(gpu_native_resolve_regions_test gpu_native_resolve_regions_test.cpp)
 target_include_directories(gpu_native_resolve_regions_test PRIVATE
     "${CMAKE_CURRENT_LIST_DIR}/../../external/ReXGlue/include")

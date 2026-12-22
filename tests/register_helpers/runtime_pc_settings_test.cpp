@@ -552,7 +552,20 @@ int main() {
                         inputConfig.find("mouse_invert_y = true") != std::string::npos &&
                         inputConfig.find(gridRules) != std::string::npos,
                     "multi-category edits must persist together without losing graphics policy");
+    for (const uint32_t rate : {30u, 60u, 120u}) {
+      const auto rateConfig =
+          destination.parent_path() / ("simulation_rate_" + std::to_string(rate) + ".toml");
+      InstallRuntimePcPresetWithOverrides(source, rateConfig,
+          {{"display.simulation_rate", std::to_string(rate)}}, true);
+      passed &= Check(RuntimeSimulationRateFromPcConfig(rateConfig) == rate,
+                      "display.simulation_rate must persist and reach the runtime");
+    }
+    passed &= Check(RuntimeSimulationRateFromPcConfig(destination.parent_path() /
+                                                      "no_such_config.toml") == 60,
+                    "the simulation rate must default to 60");
     for (const auto& bad : std::vector<RuntimeLaunchOptions::PcConfigOverride>{
+             {"display.simulation_rate", "0"}, {"display.simulation_rate", "45"},
+             {"display.simulation_rate", "-1"},
              {"input.mouse_sensitivity", "0"}, {"input.mouse_sensitivity", "10.1"},
              {"input.mouse_sensitivity", "nan"}, {"input.mouse_invert_y", "yes"},
              {"input.keyboard_mouse_user_index", "-1"}, {"input.keyboard_mouse_user_index", "4"},

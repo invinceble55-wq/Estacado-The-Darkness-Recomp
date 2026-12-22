@@ -1745,6 +1745,20 @@ bool RuntimeWidescreenFromPcConfig(const std::filesystem::path& path,
     return *value;
 }
 
+uint32_t RuntimeSimulationRateFromPcConfig(const std::filesystem::path& path,
+                                           const RuntimePcConfigSnapshot* snapshot) {
+    constexpr uint32_t kDefault = 60;
+    if (!ConfigPresent(path, snapshot)) return kDefault;
+    const toml::table config = ParseConfig(path, snapshot);
+    const toml::node* node = FindConfigNode(config, "display.simulation_rate");
+    if (!node) return kDefault;
+    const auto value = node->value<int64_t>();
+    if (!value || (*value != 30 && *value != 60 && *value != 120)) {
+        throw std::runtime_error("display.simulation_rate must be 30, 60 or 120");
+    }
+    return uint32_t(*value);
+}
+
 uint32_t RuntimeXboxLanguageFromPcConfig(
     const std::filesystem::path& path, const RuntimePcConfigSnapshot* snapshot) {
     if (!ConfigPresent(path, snapshot)) return 1;
