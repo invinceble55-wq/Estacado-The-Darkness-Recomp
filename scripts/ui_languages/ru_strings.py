@@ -221,6 +221,12 @@ STRINGS = {
     "30 (Original)": "30 (оригинал)",
     "Custom cap (Advanced)": "Своё ограничение (дополнительно)",
     "Custom frame cap (FPS, 0 = off)": "Своё ограничение кадров (FPS, 0 = выкл.)",
+    "Game simulation rate": "Частота игровой симуляции",
+    "30 per second (Original)": "30 в секунду (оригинал)",
+    "60 per second": "60 в секунду",
+    "120 per second": "120 в секунду",
+    "How often movement, physics, characters and scripts advance. The console game used 30; higher rates move everything in smaller steps at the same speed. If something in the story misbehaves, choose 30 and restart.":
+        "Как часто обновляются движение, физика, персонажи и сценарии. На консоли было 30; при более высокой частоте всё движется меньшими шагами с той же скоростью. Если что-то в сюжете работает неправильно, выберите 30 и перезапустите игру.",
     "Menu frame rate": "Частота кадров в меню",
     "Frame generation (NVIDIA DLSS)": "Генерация кадров (NVIDIA DLSS)",
     " - needs an NVIDIA RTX card, off": " — нужна видеокарта NVIDIA RTX, выкл.",

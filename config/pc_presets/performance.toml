@@ -48,6 +48,7 @@ frame_limit = 0
 frame_rate = "60"
 menu_frame_rate = "reduced"
 widescreen = false
+simulation_rate = 60
 
 [camera]
 field_of_view = 86.0

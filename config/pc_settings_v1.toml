@@ -163,6 +163,10 @@ frame_rate = "refresh"
 menu_frame_rate = "reduced"
 widescreen = false
 
+# How often the game world advances per second (movement, physics, characters,
+# scripts): 30 (the console's), 60 or 120. The game speed is the same.
+simulation_rate = 60
+
 [streamline]
 # Experimental NVIDIA DLSS Frame Generation (#3): generated frames per rendered
 # frame, 0 = off. Only test builds offer it (DARKNESS_EXPERIMENTAL=frame_generation);

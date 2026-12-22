@@ -14,6 +14,7 @@
 #include "runtime_mouse_look.h"
 #include "runtime_msaa_mode.h"
 #include "runtime_stick_look.h"
+#include "runtime_simulation_rate.h"
 #include "runtime_widescreen.h"
 #include "runtime_language_pack.h"
 #include "runtime_button_prompts.h"
@@ -830,6 +831,8 @@ int main(int argc, char** argv) {
                       << guestDisplay.height << '\n';
         }
         ConfigureRuntimeWidescreen(guestDisplay);
+        ConfigureRuntimeSimulationRate(RuntimeSimulationRateFromPcConfig(
+            startupPcConfigPath, startupPcConfig.present() ? &startupPcConfig : nullptr));
         // Language pack (general.language): configured before the graphics
         // settings, which receive its texture folder.
         const std::string languagePackName =

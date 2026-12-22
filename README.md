@@ -142,7 +142,8 @@ launcher says so for each.
 
 - **Performance / Frame Rate**: *Frame rate* (Original 30, 60, display
   refresh, custom, uncapped), *VSync* (VSync, VRR/G-SYNC/FreeSync,
-  immediate), *Menu frame rate*.
+  immediate), *Menu frame rate*, *Game simulation rate*
+  (30 as on the console, 60 or 120 world updates per second; next start).
 - **Display**: output resolution, window mode, monitor, *Fill wide and tall
   screens* (widescreen, experimental).
 - **Graphics Quality**: resolution scale, anti-aliasing, upscaling, motion

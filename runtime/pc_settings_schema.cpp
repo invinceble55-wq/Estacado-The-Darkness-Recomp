@@ -53,6 +53,11 @@ const std::vector<PcEditableSettingSpec>& PcEditableSettingsSchema() {
         {"streamline.frame_generation", L"Performance / Frame Rate",
          L"Frame generation (NVIDIA DLSS)", PcSettingEditorKind::IntegerChoice, 0.0, 3.0, 1.0,
          {{"0", L"Off"}, {"1", L"2x"}, {"2", L"3x"}, {"3", L"4x"}}},
+        {"display.simulation_rate", L"Performance / Frame Rate", L"Game simulation rate",
+         PcSettingEditorKind::IntegerChoice, 30.0, 120.0, 1.0,
+         {{"30", L"30 per second (Original)"},
+          {"60", L"60 per second"},
+          {"120", L"120 per second"}}},
         {"display.menu_frame_rate", L"Performance / Frame Rate", L"Menu frame rate",
          PcSettingEditorKind::Choice, 0.0, 0.0, 0.0,
          {{"reduced", L"Reduced (saves power)"}, {"full", L"Same as gameplay"}}},
@@ -270,6 +275,11 @@ const PcSettingPresentation& PcSettingPresentationFor(std::string_view key) {
         {"display.frame_limit",
          {L"Highest frame rate for the Custom setting (0 = no cap).",
           "display.frame_rate", "custom", true, false}},
+        {"display.simulation_rate",
+         {L"How often movement, physics, characters and scripts advance. The console game "
+          L"used 30; higher rates move everything in smaller steps at the same speed. If "
+          L"something in the story misbehaves, choose 30 and restart.",
+          {}, {}, false, false}},
         {"display.menu_frame_rate",
          {L"Menus, the title screen and loading run at up to about 60 FPS (48 on a 144 Hz "
           L"monitor). The menu backdrop costs more graphics work per frame than gameplay, so "
