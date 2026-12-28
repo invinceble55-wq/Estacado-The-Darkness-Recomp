@@ -9,6 +9,7 @@
 namespace {
 
 RuntimePromptDeviceTracker g_device;
+bool g_russianGameText = false;
 
 // The title's controller prompt templates (string keys) and the keyboard
 // wording, after its own PC templates (CONTROLLER_PC_BUTTON_*: "Press §p0").
@@ -83,6 +84,14 @@ std::string_view LabelFor(std::string_view labels, std::string_view button) {
 
 }  // namespace
 
+void ConfigureRuntimePromptLanguage(std::string_view xexSha256) noexcept {
+    // The two known Russian editions supply the verb in the surrounding
+    // sentence (#28). Substituting an English verb duplicates that action.
+    g_russianGameText =
+        xexSha256 == "dfb778ccc05292c95b964f4f68b5d5a4892981a3d07b0bed7eafae366f6d1311" ||
+        xexSha256 == "e63285f45fc0f7fae1a3b41ea584cab60e8013e481a171ff936f86c9c2c2ffdd";
+}
+
 void RuntimeNoteInputActivity(bool controllerActivity, bool keyboardMouseActivity) noexcept {
     const uint32_t device = g_device.Observe(controllerActivity, keyboardMouseActivity);
     if (!device) return;
@@ -95,7 +104,8 @@ void RuntimeNoteInputActivity(bool controllerActivity, bool keyboardMouseActivit
 std::optional<std::u16string> RuntimeKeyboardPromptTextFor(std::string_view key,
                                                            std::string_view labels) {
     for (const auto& [name, text] : kTemplates) {
-        if (key == name) return std::u16string(text);
+        if (key == name) return g_russianGameText ? std::u16string(u"\u00A7p0")
+                                                  : std::u16string(text);
     }
     for (const auto& [name, button] : kButtonNames) {
         if (key != name) continue;

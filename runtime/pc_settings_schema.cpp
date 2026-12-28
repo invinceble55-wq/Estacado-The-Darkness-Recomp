@@ -353,7 +353,8 @@ const PcSettingPresentation& PcSettingPresentationFor(std::string_view key) {
         {"cheats.give_all",
          {L"Gives every weapon and the highest Darkness and Demon Arm levels (the developers' "
           L"own give-all), at each game start while on and as soon as you turn it on in game. "
-          L"This IS kept in your saves and cannot be taken back. Achievements still unlock.",
+          L"This permanently changes your save and can break story events or leave weapons "
+          L"invisible. Back up your save first. Achievements still unlock.",
           {}, {}, false, true}},
         {"general.achievement_notifications",
          {L"Shows \"Achievement unlocked\" with its name at the bottom right of the game when "

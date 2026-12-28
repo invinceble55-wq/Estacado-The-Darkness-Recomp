@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.9.9 (pre-release)
+
+- Fixed a startup crash when Windows cannot open the playback device (#32).
+  The mixer runs silently until the next launch.
+- Removed duplicate English action words from keyboard prompts on the two
+  recognized Russian game builds (#28). Thanks to BorisThoris for the
+  encoding fix and expanded prompt tests (#41).
+- Setup now shows the actual ISO extraction destination, including portable
+  installs. Corrected the installation and update instructions (#36).
+- Added a warning about the persistent effects of Give All (#30) and
+  instructions for comparing texture IDs across runs (#35).
+
 ## 0.9.8 (pre-release)
 
 - **Temporal upscaling** ([#23](https://github.com/invinceble55-wq/Estacado-The-Darkness-Recomp/issues/23), [#3](https://github.com/invinceble55-wq/Estacado-The-Darkness-Recomp/issues/3)): settings

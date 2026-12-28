@@ -45,8 +45,15 @@ names the other one (`REX_TEXTURE_PACK_DUPLICATE`).
 A replacement file is named after the original texture's content id: 16
 hexadecimal digits, for example `3f2a9c0d11b84e57.dds`. The id is a hash of
 the texture's description (format, size, mip levels, tiling) and its data as
-the game loaded it, so it is the same on every PC and in every session, and
-does not depend on where the texture sits in memory.
+the game loaded it. The ID does not depend on the memory address. Equal
+pixels in two DDS previews can still have different IDs if the underlying
+layout, mip data or padding differs.
+
+If an ID changes between launches, dump the same scene into two separate
+folders with the same settings. Compare the JSON descriptions, then compare
+the DDS checksums with `Get-FileHash` in PowerShell. You can name copies of
+your replacement after each observed ID. To report a mismatch, share the IDs,
+checksums and layout metadata. Keep original game textures on your PC.
 
 ### Dumping the originals
 

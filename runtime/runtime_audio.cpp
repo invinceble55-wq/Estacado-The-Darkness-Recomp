@@ -94,6 +94,8 @@ struct AudioClient {
     uint32_t wrappedCallbackArg{};
     uint32_t callbacksDue{};
     HWAVEOUT device{};
+    // An active client without a waveOut handle runs on the audio clock.
+    std::chrono::steady_clock::time_point silentDeadline{};
     uint32_t submissionsInFlight{};
     uint64_t deviceCompletionCount{};
     uint64_t deviceCompletionLastGapUs{};
@@ -236,6 +238,7 @@ public:
 
         size_t selected = kMaximumClients;
         bool startWorker = false;
+        bool silent = false;
         {
             std::lock_guard<std::mutex> lock(mutex_);
             if (shuttingDown_) return kXStatusUnsuccessful;
@@ -266,11 +269,11 @@ public:
                     kDiagnosticAudioCaptureFrames * kRuntimeXAudioStereoSamples);
             }
             PPC_STORE_U32(client.wrappedCallbackArg, callbackArg);
-            if (!OpenDevice(client)) {
-                client = {};
-                return kXStatusUnsuccessful;
-            }
-            client.callbacksDue = kQueuedFrames;
+            // A failed registration leaves the title's audio singleton null
+            // at 828C10D0. Keep the mixer running even without an endpoint.
+            silent = !OpenDevice(client);
+            client.silentDeadline = std::chrono::steady_clock::now();
+            client.callbacksDue = silent ? 1 : kQueuedFrames;
             client.inUse = true;
             PPC_STORE_U32(driverOut, RuntimeAudioDriverToken(selected));
             startWorker = !workerStarted_;
@@ -297,11 +300,11 @@ public:
                   << std::hex << RuntimeAudioDriverToken(selected) << " callback=0x"
                   << callback << " callback_arg=0x" << callbackArg << " wrapped_arg=0x"
                   << (kWrappedCallbackArgs + uint32_t(selected * 4)) << std::dec
-                  << " queued_frames=" << kQueuedFrames
+                  << " queued_frames=" << (silent ? 1u : kQueuedFrames)
                   << " host_frame_bytes=" << kRuntimeXAudioHostFrameBytes
                   << " host_frames=" << kRuntimeXAudioHostFrameCount
                   << " expected_frame_us=" << kRuntimeXAudioHostFrameDurationUs
-                  << " backend=waveout_pcm16\n";
+                  << " backend=" << (silent ? "silent" : "waveout_pcm16") << '\n';
         return kXErrorSuccess;
     }
 
@@ -314,7 +317,7 @@ public:
         {
             std::unique_lock<std::mutex> lock(mutex_);
             auto& client = clients_[index];
-            if (!client.inUse || !client.device) return kXErrorInvalidArgument;
+            if (!client.inUse) return kXErrorInvalidArgument;
             client.inUse = false;
             client.callback = 0;
             client.callbacksDue = 0;
@@ -335,6 +338,29 @@ public:
             [](HWAVEOUT device, WAVEHDR* header, UINT headerBytes) {
                 return waveOutWrite(device, header, headerBytes);
             });
+    }
+
+    bool RunSilentRegression() {
+        std::array<uint8_t, kRuntimeXAudioFrameBytes + 64> frame{};
+        auto& client = clients_[0];
+        client.inUse = true;
+        const auto token = RuntimeAudioDriverToken(0);
+        const auto start = std::chrono::steady_clock::now();
+        client.silentDeadline = start;
+        AdvanceSilentClock(client, start);
+        const bool paced = client.silentDeadline > start &&
+            client.silentDeadline < start + std::chrono::milliseconds(6);
+        // On a 15.6 ms Windows timer, three periods fit in one wake.
+        const auto coarseWake = start + std::chrono::milliseconds(16);
+        AdvanceSilentClock(client, coarseWake);
+        const bool catchesUp = client.silentDeadline < coarseWake;
+        const auto late = start + std::chrono::seconds(1);
+        AdvanceSilentClock(client, late);
+        return paced && catchesUp && client.silentDeadline > late &&
+               Submit(frame.data(), token, 32) == kXErrorSuccess &&
+               client.callbacksDue == 1 &&
+               Unregister(token) == kXErrorSuccess &&
+               Submit(frame.data(), token, 32) == kXErrorInvalidArgument;
     }
 
     bool RunSynchronousCompletionRegression() {
@@ -422,7 +448,13 @@ private:
         {
             std::lock_guard<std::mutex> lock(mutex_);
             auto& client = clients_[index];
-            if (!client.inUse || !client.device) return kXErrorInvalidArgument;
+            if (!client.inUse) return kXErrorInvalidArgument;
+            if (!client.device) {
+                // Discard PCM, returning one credit for the next clock tick.
+                client.callbacksDue = 1;
+                wake_.notify_one();
+                return kXErrorSuccess;
+            }
             for (size_t candidate = 0; candidate < client.buffers.size(); ++candidate) {
                 if (client.buffers[candidate].queued) {
                     if (recordDiagnostics) ++queuedBefore;
@@ -767,6 +799,18 @@ public:
         }
     }
 
+    static void AdvanceSilentClock(AudioClient& client,
+                                   std::chrono::steady_clock::time_point now) {
+        constexpr auto period = std::chrono::nanoseconds(
+            kRuntimeXAudioHostFrameCount * 1000000000ull / kRuntimeXAudioHostSampleRate);
+        client.silentDeadline += period;
+        // Absorb ordinary Windows timer jitter without slowing the mixer.
+        // Drop a backlog larger than the real device's buffer after a stall.
+        if (client.silentDeadline + period * kQueuedFrames < now) {
+            client.silentDeadline = now + period;
+        }
+    }
+
     uint32_t WorkerMain(PPCContext& context, uint8_t* base) {
         const bool recordDiagnostics = RuntimeAudioDiagnosticsEnabled();
         uint64_t callbackOrdinal = 0;
@@ -781,18 +825,20 @@ public:
             size_t index{};
             {
                 std::unique_lock<std::mutex> lock(mutex_);
-                wake_.wait_for(lock, std::chrono::milliseconds(100), [&] {
-                    if (shuttingDown_ || GuestRuntimeStopRequested()) return true;
-                    for (const auto& client : clients_) {
-                        if (client.inUse && client.callback && client.callbacksDue) return true;
-                    }
-                    return false;
-                });
                 if (shuttingDown_ || GuestRuntimeStopRequested()) return 0;
+                const auto now = std::chrono::steady_clock::now();
+                auto nextWake = now + std::chrono::milliseconds(100);
                 bool found = false;
                 for (size_t candidate = 0; candidate < clients_.size(); ++candidate) {
                     auto& client = clients_[candidate];
                     if (!client.inUse || !client.callback || !client.callbacksDue) continue;
+                    if (!client.device) {
+                        if (client.silentDeadline > now) {
+                            nextWake = std::min(nextWake, client.silentDeadline);
+                            continue;
+                        }
+                        AdvanceSilentClock(client, now);
+                    }
                     --client.callbacksDue;
                     callback = client.callback;
                     wrappedArg = client.wrappedCallbackArg;
@@ -800,7 +846,10 @@ public:
                     found = true;
                     break;
                 }
-                if (!found) continue;
+                if (!found) {
+                    wake_.wait_until(lock, nextWake);
+                    continue;
+                }
             }
 
             if (!RuntimeGeneratedAddressInRange(callback)) {
@@ -1073,6 +1122,11 @@ uint32_t RuntimeAudioMasterVolumeQ16() noexcept {
 bool RuntimeAudioRunSynchronousCompletionRegression() {
     RuntimeAudioSystem system;
     return system.RunSynchronousCompletionRegression();
+}
+
+bool RuntimeAudioRunSilentRegression() {
+    RuntimeAudioSystem system;
+    return system.RunSilentRegression();
 }
 
 uint32_t RuntimeAudioRegisterRenderDriverClient(uint8_t* base,

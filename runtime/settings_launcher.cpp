@@ -700,7 +700,7 @@ void SetUpFromFolder(Launcher& app, std::filesystem::path folder) {
     });
 }
 
-// A disc image: checked, then extracted into the "game" folder next to the
+// A disc image: checked, then extracted into the local data folder for the
 // launcher (through a temporary folder, so a cancelled extraction never
 // looks like a game).
 void SetUpFromImage(Launcher& app, std::filesystem::path image) {
@@ -725,14 +725,15 @@ void SetUpFromImage(Launcher& app, std::filesystem::path image) {
         std::error_code error;
         if (std::filesystem::exists(target, error)) {
             return FinishJob(job, false,
-                             "A folder named game already exists next to the launcher. Rename or "
-                             "remove it, then choose the disc image again.");
+                             "The extraction folder already exists. Choose that game folder "
+                             "if it contains default.xex, or move it before trying again.",
+                             target.u8string());
         }
         ULARGE_INTEGER available{};
         if (GetDiskFreeSpaceExW(directory.c_str(), &available, nullptr, nullptr) &&
             available.QuadPart < info.bytes + (256ull << 20)) {
-            return FinishJob(job, false, "Not enough free disk space next to the launcher.",
-                             std::to_string((info.bytes >> 20) + 256) + " MB needed");
+            return FinishJob(job, false, "Not enough free disk space for extraction.",
+                             directory.u8string() + "  " + std::to_string((info.bytes >> 20) + 256) + " MB needed");
         }
         std::filesystem::remove_all(partial, error);
         job.total = info.bytes;
@@ -802,8 +803,9 @@ void DrawGameSetup(Launcher& app) {
     paragraph(Tr(app, "The game needs your own copy of The Darkness for Xbox 360 (the "
                       "USA/Europe disc, or a release with the same code such as a localised "
                       "one). Choose a disc image (.iso) or a folder with the extracted game "
-                      "files (the folder that contains default.xex). A disc image is extracted "
-                      "next to the launcher (about 7 GB)."));
+                      "files (the folder that contains default.xex). Disc image extraction "
+                      "folder (about 7 GB)"));
+    paragraph((app.dataDirectory / setup::kExtractedFolderName).u8string(), true);
     if (app.gameStatus == setup::GameStatus::kWrongVersion && !app.gameSha256.empty()) {
         ImGui::Spacing();
         paragraph(Tr(app, DifferentVersionText(app.gameIdentity)));

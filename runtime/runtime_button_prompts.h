@@ -93,6 +93,10 @@ private:
 // Reports the device to the GPU plugin when it changes.
 void RuntimeNoteInputActivity(bool controllerActivity, bool keyboardMouseActivity) noexcept;
 
+// Set once before guest threads start. The launcher language is independent
+// of the game's string tables.
+void ConfigureRuntimePromptLanguage(std::string_view xexSha256) noexcept;
+
 // The text of one of the title's controller prompt strings while keyboard
 // prompts are wanted (UTF-16), else nullopt. Keys outside the controller
 // templates and button names are never touched.

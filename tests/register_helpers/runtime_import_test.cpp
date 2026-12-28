@@ -472,6 +472,9 @@ int main(int argc, char** argv) {
                    kRuntimeAudioMasterVolumeOneQ16,
                "PC master volume did not restore the exact identity value"))
         return 1;
+    if (!Check(RuntimeAudioRunSilentRegression(),
+               "Silent XAudio must pace frames and reject submissions after unregister"))
+        return 1;
     if (!Check(RuntimeAudioRunSynchronousCompletionRegression(),
                "XAudio submission held the client lock across a synchronous completion"))
         return 1;

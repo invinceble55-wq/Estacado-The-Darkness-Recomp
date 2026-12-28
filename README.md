@@ -106,12 +106,21 @@ folder of your choice (not inside *Program Files*). Or build it yourself: see
 2. On the first start it asks for your game: **Choose disc image...** (your
    `.iso`) or **Choose game folder...** (a folder with the extracted files, the
    one that contains `default.xex`). It checks that the version is supported;
-   a disc image is extracted into the `game` folder next to the launcher.
+   the launcher extracts a disc image to `%LOCALAPPDATA%\Estacado\game` by
+   default, or to `game` beside the launcher in portable mode. Setup shows
+   the exact destination. If you choose an existing folder, it stays in place.
 3. Pick a preset (Enhanced is recommended), adjust anything you like and press
    **Play**.
 
 The launcher's **About** button shows the version and where your saves are,
 and opens the licence texts and the `logs` folder.
+
+### Updating
+
+With update checks enabled in **About**, the launcher shows **Update available**
+when it finds a newer release. This opens the download page in your browser.
+Download the Windows ZIP, close the game and launcher, and extract the ZIP over
+the previous installation. Keep your portable files if you use portable mode.
 
 ### Saves and settings
 
@@ -180,6 +189,9 @@ request with it.
   menu, and System Link finds no games.
 - Widescreen (experimental): at 21:9 and wider, subtitles are drawn larger
   than at 16:9 and two-line subtitles can overlap.
+- **Give all** permanently changes your save. Unlocking powers before their
+  story events can interfere with Darkling summons and weapon visuals.
+  Keep a backup from before enabling it. Turning it off does not undo a save.
 - Shaders the release's list does not cover yet (mostly later levels) are
   compiled for your graphics card the first time they appear, which can
   stutter briefly; later sessions reuse them.

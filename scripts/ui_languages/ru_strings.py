@@ -58,16 +58,16 @@ STRINGS = {
     "Game files ready.": "Файлы игры готовы.",
     "Unable to use this disc image.": "Этот образ диска не подходит.",
     "The disc image has no default.xex.": "В образе диска нет default.xex.",
-    "A folder named game already exists next to the launcher. Rename or remove it, then choose the disc image again.":
-        "Рядом с лаунчером уже есть папка game. Переименуйте или удалите её и снова выберите образ диска.",
-    "Not enough free disk space next to the launcher.": "Рядом с лаунчером недостаточно места на диске.",
+    "The extraction folder already exists. Choose that game folder if it contains default.xex, or move it before trying again.":
+        "Папка для распаковки уже существует. Если в ней есть default.xex, выберите её как папку игры. Иначе переместите её и повторите попытку.",
+    "Not enough free disk space for extraction.": "Недостаточно места на диске для распаковки.",
     " MB needed": " МБ требуется",
     "Extraction cancelled.": "Распаковка отменена.",
     "Extraction failed.": "Не удалось распаковать.",
     "Unable to rename the extracted folder.": "Не удалось переименовать распакованную папку.",
     "Game files": "Файлы игры",
-    "The game needs your own copy of The Darkness for Xbox 360 (the USA/Europe disc, or a release with the same code such as a localised one). Choose a disc image (.iso) or a folder with the extracted game files (the folder that contains default.xex). A disc image is extracted next to the launcher (about 7 GB).":
-        "Для игры нужна ваша собственная копия The Darkness для Xbox 360 (диск USA/Europe или издание с тем же кодом, например локализованное). Выберите образ диска (.iso) или папку с распакованными файлами игры (папку, в которой лежит default.xex). Образ диска распаковывается рядом с лаунчером (около 7 ГБ).",
+    "The game needs your own copy of The Darkness for Xbox 360 (the USA/Europe disc, or a release with the same code such as a localised one). Choose a disc image (.iso) or a folder with the extracted game files (the folder that contains default.xex). Disc image extraction folder (about 7 GB)":
+        "Для игры нужна ваша собственная копия The Darkness для Xbox 360 (диск USA/Europe или издание с тем же кодом, например локализованное). Выберите образ диска (.iso) или папку с распакованными файлами игры (папку, в которой лежит default.xex). Папка для распаковки образа диска (около 7 ГБ)",
     "Choose game folder...": "Выбрать папку игры...",
     "Choose disc image...": "Выбрать образ диска...",
     "Checking the game files...": "Проверка файлов игры...",
@@ -265,8 +265,8 @@ STRINGS = {
     "Give all weapons and Darkness powers": "Всё оружие и силы Тьмы",
     "Nothing can kill Jackie. This is the game developers' own god mode. Not kept in your saves: turn it off and the game is normal again. Achievements still unlock while it is on.":
         "Джеки ничто не может убить. Это собственный режим бога разработчиков игры. В сохранения не попадает: выключите — и игра снова обычная. Достижения при этом открываются как обычно.",
-    "Gives every weapon and the highest Darkness and Demon Arm levels (the developers' own give-all), at each game start while on and as soon as you turn it on in game. This IS kept in your saves and cannot be taken back. Achievements still unlock.":
-        "Даёт всё оружие и высшие уровни Тьмы и Руки демона (собственная команда разработчиков) при каждом запуске игры, пока включено, и сразу при включении в игре. Это ПОПАДАЕТ в сохранения и не отменяется. Достижения открываются как обычно.",
+    "Gives every weapon and the highest Darkness and Demon Arm levels (the developers' own give-all), at each game start while on and as soon as you turn it on in game. This permanently changes your save and can break story events or leave weapons invisible. Back up your save first. Achievements still unlock.":
+        "Даёт всё оружие и высшие уровни Тьмы и Руки демона (собственная команда разработчиков) при каждом запуске игры, пока включено, и сразу при включении в игре. Это необратимо меняет сохранение. Сюжетные события могут перестать срабатывать, а оружие может стать невидимым. Сначала сделайте резервную копию сохранения. Достижения открываются как обычно.",
     "Automatic (Windows language)": "Автоматически (язык Windows)",
     "English": "Английский",
     "German": "Немецкий",

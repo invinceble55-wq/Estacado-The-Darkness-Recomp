@@ -51,6 +51,7 @@ uint32_t RuntimeAudioMasterVolumeQ16() noexcept;
 // thread before waveOutWrite returns, so the client mutex must not span that
 // call.
 bool RuntimeAudioRunSynchronousCompletionRegression();
+bool RuntimeAudioRunSilentRegression();
 
 uint32_t RuntimeAudioRegisterRenderDriverClient(uint8_t* base,
                                                 uint32_t callbackPair,

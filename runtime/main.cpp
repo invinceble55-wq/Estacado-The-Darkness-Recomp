@@ -1033,6 +1033,7 @@ int main(int argc, char** argv) {
             // (runtime_game_setup.h); anything else would run mismatched code.
             namespace setup = darkness::game_setup;
             const setup::XexIdentity identity = setup::IdentifyXex(xex.data(), xex.size());
+            ConfigureRuntimePromptLanguage(identity.fileSha256);
             std::cout << "XEX_IDENTITY match="
                       << (identity.match == setup::XexMatch::kSupported  ? "supported"
                           : identity.match == setup::XexMatch::kSameCode ? "same_code"

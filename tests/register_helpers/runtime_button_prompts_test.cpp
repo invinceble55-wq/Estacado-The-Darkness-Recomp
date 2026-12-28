@@ -120,6 +120,22 @@ int main() {
         const auto text = RuntimeKeyboardPromptTextFor(test.key, labels);
         Check(text && *text == test.label, test.key);
     }
+    for (const char* sha : {
+             "dfb778ccc05292c95b964f4f68b5d5a4892981a3d07b0bed7eafae366f6d1311",
+             "e63285f45fc0f7fae1a3b41ea584cab60e8013e481a171ff936f86c9c2c2ffdd"}) {
+        ConfigureRuntimePromptLanguage(sha);
+        Check(RuntimeKeyboardPromptTextFor("CONTROLLER_XBOX_BUTTON_1_C2", labels) == u"\u00A7p0",
+              "Russian journal already says holding");
+        Check(RuntimeKeyboardPromptTextFor("CONTROLLER_XBOX_BUTTON_2_B", labels) == u"\u00A7p0",
+              "Russian journal already says press");
+        Check(RuntimeKeyboardPromptTextFor("CONTROLLER_XBOX_08", labels) == u"Q",
+              "Russian prompt still uses the player's binding");
+        Check(!RuntimeKeyboardPromptTextFor("CONTROLLER_XBOX_THUMBSTICK_A", labels),
+              "Russian stick movement keeps the original wording");
+    }
+    ConfigureRuntimePromptLanguage("");
+    Check(RuntimeKeyboardPromptTextFor("CONTROLLER_XBOX_BUTTON_1_C2", labels) == u"holding \u00A7p0",
+          "other game editions retain their keyboard verbs");
     Check(!RuntimeKeyboardPromptTextFor("CONTROLLER_XBOX_02", "x=\n"),
           "an unbound button keeps the title's name");
     Check(!RuntimeKeyboardPromptTextFor("CONTROLLER_XBOX_THUMBSTICK_A", labels),
