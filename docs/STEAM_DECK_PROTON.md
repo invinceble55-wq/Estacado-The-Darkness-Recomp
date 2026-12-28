@@ -1,10 +1,73 @@
-# Steam Deck / Proton compatibility audit
+# Linux and Steam Deck with Proton
 
-Status: **PHASE 0 FOUNDATION / LIVE PROTON VALIDATION PENDING**
+The Linux x86-64 archive includes a native launcher and the same Windows
+player as the ZIP. Proton runs the player. VKD3D-Proton translates its
+Direct3D 12 rendering to Vulkan. You need a Vulkan-capable driver, an AVX
+CPU, and your own game files. Proton and the game data are separate.
 
-The supported path under investigation is the existing optimized Windows
-build running through Proton and VKD3D-Proton. A native Linux renderer is not
-justified while the D3D12 title path remains the authoritative validated path.
+> **Linux test build.** The launcher requires x86-64 Linux with glibc 2.34
+> or newer. In Ubuntu under WSL with UMU-Proton 11 and Mesa llvmpipe,
+> Settings rendered, but the game image stayed black after startup. The
+> game needs a hardware Vulkan driver. Gameplay on a Linux GPU or Steam
+> Deck has yet to be verified for this release. If you test it, please
+> share your GPU, driver, Proton version and whether you reached gameplay
+> in [issue #39](https://github.com/invinceble55-wq/Estacado-The-Darkness-Recomp/issues/39).
+
+## Linux desktop
+
+1. Install [umu-launcher](https://github.com/Open-Wine-Components/umu-launcher)
+   for your distribution. Make sure `umu-run` is on your PATH. Its first
+   launch can download a runtime and Proton.
+2. Extract the entire archive into a writable folder on a Linux filesystem.
+   Use your Linux home directory if possible. Starting the player from
+   a Windows-mounted drive failed in our WSL test.
+3. Open a terminal in the extracted Estacado folder. Run `./estacado --check`
+   to verify the required file paths and find the runner. This does not
+   test your GPU or start Proton.
+4. Run `./estacado`. Choose your disc image or extracted game folder in
+   Settings. Select a preset and press **Play**. Once configured, use
+   `./estacado --play` to start the player directly.
+
+To use an existing UMU-Proton installation without umu-run, use
+`./estacado --proton "/absolute/path/to/proton"`. This runs the Proton
+script directly and relies on your system libraries. You can combine
+this option with `--check` or `--play`.
+
+The launcher keeps its Proton environment in `$XDG_DATA_HOME/Estacado`
+(default `~/.local/share/Estacado`). Set `ESTACADO_DATA_DIR` to an absolute
+path to use another dedicated directory. Saves normally live under
+`pfx/drive_c/users/steamuser/Saved Games/Estacado` inside that directory.
+Keep the directory when updating and back it up before moving between
+prefixes. Extract the new archive over the old installation with the
+launcher and player closed. If you use portable mode, keep your game
+folder, `portable.txt`, settings and saves.
+
+## Steam Deck and existing Steam shortcuts
+
+In Desktop Mode, add `TheDarknessSettings.exe` as a non-Steam game. In
+its properties, enable compatibility with Proton. Launch it through Steam,
+choose the Steam Deck preset and press **Play**. Steam creates its own
+prefix for each shortcut. Keep your existing shortcut and extraction
+location when upgrading so that your saves stay available.
+
+## Building the Linux launcher
+
+From the source tree, run the following on Linux x86-64. Put the resulting
+`estacado` executable beside both Windows executables in the player package.
+
+```sh
+cc -std=c11 -Wall -Wextra -O2 -fstack-protector-strong -D_FORTIFY_SOURCE=2 -Wl,-z,relro,-z,now -s -o estacado tools/linux/estacado.c
+python3 tools/linux/test_launcher.py ./estacado
+```
+
+## Validation
+
+The launcher tests check paths containing spaces, argument handling,
+prefix selection and runner invocation. The Settings window rendered with
+UMU-Proton 11 on Ubuntu under WSL using a virtual 60 Hz display and Mesa
+software rendering. A virtual display reporting no refresh rate failed in
+DXVK. Hardware gameplay, performance,
+suspend and controller support on Steam Deck still need device testing.
 
 ## Offline-verified foundations
 
@@ -37,7 +100,7 @@ justified while the D3D12 title path remains the authoritative validated path.
   maps inside its prefix, and retains the title/XEX/settings identity checks.
 - V40 provides `--print-paths` and `--list-presets` as read-only launcher
   actions. They report the exact Proton-visible XEX, PC/mod configuration,
-  writable/content roots, and seven packaged presets without initializing the
+  writable/content roots, and the packaged presets without initializing the
   guest, GPU, audio, or input. Default XEX discovery is executable-anchored and
   no longer changes with Proton's launch working directory.
 - `--preset steam_deck_800p_compatibility` selects that packaged preset by

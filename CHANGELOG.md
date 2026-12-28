@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.10.0 (pre-release)
+
+- Added optional six-channel PCM output for 5.1 systems (#34). Enable it in
+  Audio and restart. Stereo remains the default and fallback.
+- Added 60 and 120 world updates per second as experimental options. The
+  original 30 remains the default. Thanks to twisted89 for #43.
+- Added a Linux x86-64 package with a native launcher for Proton (#39).
+  The player uses Direct3D 12 through VKD3D-Proton.
+
 ## 0.9.9 (pre-release)
 
 - Fixed a startup crash when Windows cannot open the playback device (#32).

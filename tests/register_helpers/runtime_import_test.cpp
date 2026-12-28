@@ -421,6 +421,18 @@ int main(int argc, char** argv) {
     storeBigEndianFloat(3, 0, 1.0f);  // LFE is deliberately excluded.
     storeBigEndianFloat(4, 0, 0.25f);
     storeBigEndianFloat(5, 0, -0.25f);
+    std::array<int16_t, kRuntimeXAudioSurroundSamples> surroundFrame{};
+    RuntimeAudioConvertFrameToSurroundPcm16(audioFrame.data(), surroundFrame.data());
+    const int expectedSurround[] = {32767, -32767, 16384, 32767, 8192, -8192};
+    for (size_t i = 0; i < kRuntimeXAudioChannelCount; ++i) {
+        if (!Check(std::abs(int(surroundFrame[i]) - expectedSurround[i]) <= 1 &&
+                   surroundFrame[i + kRuntimeXAudioChannelCount] == 0,
+                   "XAudio 5.1 interleave or LFE preservation failed")) return 1;
+    }
+    RuntimeAudioScaleHostPcm16(surroundFrame.data(), surroundFrame.size(), 0);
+    for (int16_t sample : surroundFrame) {
+        if (!Check(sample == 0, "master mute must silence all six channels")) return 1;
+    }
     std::array<int16_t, kRuntimeXAudioStereoSamples> stereoFrame{};
     RuntimeAudioConvertFrameToStereoPcm16(audioFrame.data(), stereoFrame.data());
     if (!Check(std::abs(int(stereoFrame[0]) - 19660) <= 1 &&

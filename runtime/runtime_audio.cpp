@@ -12,6 +12,7 @@
 #endif
 #include <Windows.h>
 #include <mmsystem.h>
+#include <mmreg.h>
 
 #include <algorithm>
 #include <array>
@@ -37,6 +38,26 @@ constexpr uint32_t kXStatusInvalidParameter = 0xC000000D;
 constexpr uint32_t kDriverTokenPrefix = 0x41550000;
 constexpr size_t kMaximumClients = 8;
 constexpr uint32_t kQueuedFrames = 8;
+std::atomic<bool> requestSurround{false};
+
+WAVEFORMATEXTENSIBLE PlaybackFormat(DWORD mask) noexcept {
+    WAVEFORMATEXTENSIBLE result{};
+    auto& format = result.Format;
+    format.wFormatTag = mask ? WAVE_FORMAT_EXTENSIBLE : WAVE_FORMAT_PCM;
+    format.nChannels = mask ? kRuntimeXAudioChannelCount : kRuntimeXAudioHostChannelCount;
+    format.nSamplesPerSec = kRuntimeXAudioHostSampleRate;
+    format.wBitsPerSample = kRuntimeXAudioHostBitsPerSample;
+    format.nBlockAlign = format.nChannels * format.wBitsPerSample / 8;
+    format.nAvgBytesPerSec = format.nSamplesPerSec * format.nBlockAlign;
+    if (mask) {
+        format.cbSize = sizeof(result) - sizeof(format);
+        result.Samples.wValidBitsPerSample = format.wBitsPerSample;
+        result.dwChannelMask = mask;
+        // KSDATAFORMAT_SUBTYPE_PCM, with the standard WAVE format tag.
+        result.SubFormat = {WAVE_FORMAT_PCM, 0, 0x10, {0x80,0,0,0xAA,0,0x38,0x9B,0x71}};
+    }
+    return result;
+}
 constexpr uint32_t kAudioWorkerStackSize = 128 * 1024;
 // Capture exactly one second of the first audible render-client stream. The
 // callback only copies into pre-reserved memory; file I/O happens on a detached
@@ -78,6 +99,7 @@ int16_t FloatToPcm16(float value) {
 
 struct AudioBuffer {
     std::array<int16_t, kRuntimeXAudioStereoSamples> samples{};
+    std::array<int16_t, kRuntimeXAudioSurroundSamples> surround{};
     WAVEHDR header{};
     bool prepared{};
     bool queued{};
@@ -94,6 +116,7 @@ struct AudioClient {
     uint32_t wrappedCallbackArg{};
     uint32_t callbacksDue{};
     HWAVEOUT device{};
+    DWORD speakerMask{};
     // An active client without a waveOut handle runs on the audio clock.
     std::chrono::steady_clock::time_point silentDeadline{};
     uint32_t submissionsInFlight{};
@@ -239,6 +262,7 @@ public:
         size_t selected = kMaximumClients;
         bool startWorker = false;
         bool silent = false;
+        DWORD mask = 0;
         {
             std::lock_guard<std::mutex> lock(mutex_);
             if (shuttingDown_) return kXStatusUnsuccessful;
@@ -272,6 +296,7 @@ public:
             // A failed registration leaves the title's audio singleton null
             // at 828C10D0. Keep the mixer running even without an endpoint.
             silent = !OpenDevice(client);
+            mask = client.speakerMask;
             client.silentDeadline = std::chrono::steady_clock::now();
             client.callbacksDue = silent ? 1 : kQueuedFrames;
             client.inUse = true;
@@ -301,7 +326,9 @@ public:
                   << callback << " callback_arg=0x" << callbackArg << " wrapped_arg=0x"
                   << (kWrappedCallbackArgs + uint32_t(selected * 4)) << std::dec
                   << " queued_frames=" << (silent ? 1u : kQueuedFrames)
-                  << " host_frame_bytes=" << kRuntimeXAudioHostFrameBytes
+                  << " host_frame_bytes=" << (mask ? kRuntimeXAudioSurroundSamples * 2
+                                                     : kRuntimeXAudioHostFrameBytes)
+                  << " channels=" << (silent ? 0 : mask ? 6 : 2) << " speaker_mask=" << mask
                   << " host_frames=" << kRuntimeXAudioHostFrameCount
                   << " expected_frame_us=" << kRuntimeXAudioHostFrameDurationUs
                   << " backend=" << (silent ? "silent" : "waveout_pcm16") << '\n';
@@ -363,7 +390,14 @@ public:
                Submit(frame.data(), token, 32) == kXErrorInvalidArgument;
     }
 
-    bool RunSynchronousCompletionRegression() {
+    bool RunSynchronousCompletionRegression(bool surround = false) {
+        const auto format = PlaybackFormat(surround ? 0x3Fu : 0u);
+        if (format.Format.nBlockAlign != (surround ? 12 : 4) ||
+            format.Format.nSamplesPerSec != 48000 ||
+            format.Format.nAvgBytesPerSec != (surround ? 576000u : 192000u) ||
+            (surround && (format.dwChannelMask != 0x3Fu ||
+                          format.Format.cbSize != 22 ||
+                          format.SubFormat.Data1 != WAVE_FORMAT_PCM))) return false;
         std::array<uint8_t, kRuntimeXAudioFrameBytes + 64> guestFrame{};
         constexpr uint32_t kSamples = 32;
         auto& client = clients_[0];
@@ -371,6 +405,9 @@ public:
         client.index = 0;
         client.inUse = true;
         client.device = reinterpret_cast<HWAVEOUT>(uintptr_t{1});
+        client.speakerMask = format.dwChannelMask;
+        // A single sample on the LFE plane must reach channel 4 in 5.1 only.
+        guestFrame[kSamples + 3 * kRuntimeXAudioChannelSamples * sizeof(float)] = 0x3f;
         for (size_t index = 0; index < client.buffers.size(); ++index) {
             client.buffers[index].header.dwUser = static_cast<DWORD_PTR>(index);
         }
@@ -383,6 +420,11 @@ public:
                 if (!mutex_.try_lock()) return MMRESULT{MMSYSERR_ERROR};
                 mutex_.unlock();
                 writerObservedUnlockedMutex = true;
+                if (surround && client.buffers[0].surround[3] !=
+                                    ScaleRuntimeAudioHostSample(FloatToPcm16(0.5f),
+                                                                RuntimeAudioMasterVolumeQ16())) {
+                    return MMRESULT{MMSYSERR_ERROR};
+                }
                 FrameComplete(&client, header);
                 synchronousCompletionReached = true;
                 return MMRESULT{MMSYSERR_NOERROR};
@@ -445,6 +487,7 @@ private:
         uint64_t completedDiagnosticFirstOrdinal{};
         HWAVEOUT device{};
         WAVEHDR* header{};
+        DWORD playbackBytes{};
         {
             std::lock_guard<std::mutex> lock(mutex_);
             auto& client = clients_[index];
@@ -468,12 +511,24 @@ private:
             ++client.submissionsInFlight;
             device = client.device;
             header = &buffer.header;
-            RuntimeAudioConvertFrameToStereoPcm16(base + samples, buffer.samples.data());
+            playbackBytes = header->dwBufferLength;
+            // Keep the diagnostic reference WAV stereo for comparisons.
+            if (!client.speakerMask || recordDiagnostics) {
+                RuntimeAudioConvertFrameToStereoPcm16(base + samples, buffer.samples.data());
+            }
+            if (client.speakerMask) {
+                RuntimeAudioConvertFrameToSurroundPcm16(base + samples, buffer.surround.data());
+            }
             const uint32_t masterVolume = RuntimeAudioMasterVolumeQ16();
             if (masterVolume != kRuntimeAudioMasterVolumeOneQ16) {
-                RuntimeAudioScaleHostPcm16(buffer.samples.data(),
-                                           buffer.samples.size(),
-                                           masterVolume);
+                if (!client.speakerMask || recordDiagnostics) {
+                    RuntimeAudioScaleHostPcm16(buffer.samples.data(), buffer.samples.size(),
+                                               masterVolume);
+                }
+                if (client.speakerMask) {
+                    RuntimeAudioScaleHostPcm16(buffer.surround.data(), buffer.surround.size(),
+                                               masterVolume);
+                }
             }
             // A transition-only sample is needed to distinguish a correctly
             // mixed first audible frame from prolonged silence without
@@ -644,7 +699,7 @@ private:
                       << " device_average_gap_us=" << deviceAverageGapUs
                       << " device_maximum_gap_us=" << deviceMaximumGapUs
                       << " writer_duration_us=" << writerDurationUs
-                      << " host_frame_bytes=" << kRuntimeXAudioHostFrameBytes
+                      << " host_frame_bytes=" << playbackBytes
                       << " host_frames=" << kRuntimeXAudioHostFrameCount
                       << " expected_frame_us=" << kRuntimeXAudioHostFrameDurationUs
                       << " first_non_silent=" << firstNonSilentPcm
@@ -734,15 +789,19 @@ public:
     }
 
     bool OpenDevice(AudioClient& client) {
-        WAVEFORMATEX format{};
-        format.wFormatTag = WAVE_FORMAT_PCM;
-        format.nChannels = static_cast<WORD>(kRuntimeXAudioHostChannelCount);
-        format.nSamplesPerSec = static_cast<DWORD>(kRuntimeXAudioHostSampleRate);
-        format.wBitsPerSample = static_cast<WORD>(kRuntimeXAudioHostBitsPerSample);
-        format.nBlockAlign = format.nChannels * format.wBitsPerSample / 8;
-        format.nAvgBytesPerSec = format.nSamplesPerSec * format.nBlockAlign;
+        client.speakerMask = 0;
+        if (requestSurround.load(std::memory_order_relaxed)) {
+            // FL FR FC LFE followed by a back pair or a side pair.
+            if (OpenFormat(client, 0x3Fu) || OpenFormat(client, 0x60Fu)) return true;
+            std::cerr << "XAUDIO_SURROUND_UNAVAILABLE fallback=stereo\n";
+        }
+        return OpenFormat(client, 0);
+    }
+
+    bool OpenFormat(AudioClient& client, DWORD mask) {
+        auto format = PlaybackFormat(mask);
         const MMRESULT openResult = waveOutOpen(
-            &client.device, WAVE_MAPPER, &format,
+            &client.device, WAVE_MAPPER, &format.Format,
             reinterpret_cast<DWORD_PTR>(&RuntimeAudioSystem::WaveCallback),
             reinterpret_cast<DWORD_PTR>(&client), CALLBACK_FUNCTION);
         if (openResult != MMSYSERR_NOERROR) {
@@ -755,9 +814,10 @@ public:
         for (size_t index = 0; index < client.buffers.size(); ++index) {
             auto& buffer = client.buffers[index];
             buffer.header = {};
-            buffer.header.lpData = reinterpret_cast<LPSTR>(buffer.samples.data());
-            buffer.header.dwBufferLength =
-                static_cast<DWORD>(kRuntimeXAudioHostFrameBytes);
+            buffer.header.lpData = reinterpret_cast<LPSTR>(
+                mask ? buffer.surround.data() : buffer.samples.data());
+            buffer.header.dwBufferLength = static_cast<DWORD>(
+                kRuntimeXAudioHostFrameCount * format.Format.nBlockAlign);
             buffer.header.dwUser = static_cast<DWORD_PTR>(index);
             const MMRESULT prepareResult =
                 waveOutPrepareHeader(client.device, &buffer.header, sizeof(buffer.header));
@@ -776,6 +836,7 @@ public:
             buffer.prepared = true;
             buffer.queued = false;
         }
+        client.speakerMask = mask;
         return true;
     }
 
@@ -1069,6 +1130,20 @@ uint32_t RuntimeAudioGetVoiceCategoryVolumeChangeMask(
     return kXErrorSuccess;
 }
 
+void ConfigureRuntimeAudioSurround(bool enabled) noexcept {
+    requestSurround.store(enabled, std::memory_order_relaxed);
+}
+
+void RuntimeAudioConvertFrameToSurroundPcm16(const uint8_t* guestFrame, int16_t* output) {
+    if (!guestFrame || !output) throw std::runtime_error("XAudio 5.1 conversion needs two buffers");
+    for (size_t frame = 0; frame < kRuntimeXAudioChannelSamples; ++frame) {
+        for (size_t channel = 0; channel < kRuntimeXAudioChannelCount; ++channel) {
+            const auto offset = (channel * kRuntimeXAudioChannelSamples + frame) * sizeof(float);
+            *output++ = FloatToPcm16(LoadBigEndianFloat(guestFrame + offset));
+        }
+    }
+}
+
 void RuntimeAudioConvertFrameToStereoPcm16(const uint8_t* guestFrame,
                                            int16_t* stereoSamples) {
     if (!guestFrame || !stereoSamples) {
@@ -1121,7 +1196,9 @@ uint32_t RuntimeAudioMasterVolumeQ16() noexcept {
 
 bool RuntimeAudioRunSynchronousCompletionRegression() {
     RuntimeAudioSystem system;
-    return system.RunSynchronousCompletionRegression();
+    RuntimeAudioSystem sixChannel;
+    return system.RunSynchronousCompletionRegression() &&
+           sixChannel.RunSynchronousCompletionRegression(true);
 }
 
 bool RuntimeAudioRunSilentRegression() {

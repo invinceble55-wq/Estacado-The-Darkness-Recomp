@@ -53,6 +53,11 @@ const std::vector<PcEditableSettingSpec>& PcEditableSettingsSchema() {
         {"streamline.frame_generation", L"Performance / Frame Rate",
          L"Frame generation (NVIDIA DLSS)", PcSettingEditorKind::IntegerChoice, 0.0, 3.0, 1.0,
          {{"0", L"Off"}, {"1", L"2x"}, {"2", L"3x"}, {"3", L"4x"}}},
+        {"display.simulation_rate", L"Performance / Frame Rate", L"Game simulation rate",
+         PcSettingEditorKind::IntegerChoice, 30.0, 120.0, 1.0,
+         {{"30", L"30 per second (Original)"},
+          {"60", L"60 per second"},
+          {"120", L"120 per second"}}},
         {"display.menu_frame_rate", L"Performance / Frame Rate", L"Menu frame rate",
          PcSettingEditorKind::Choice, 0.0, 0.0, 0.0,
          {{"reduced", L"Reduced (saves power)"}, {"full", L"Same as gameplay"}}},
@@ -133,6 +138,8 @@ const std::vector<PcEditableSettingSpec>& PcEditableSettingsSchema() {
          PcSettingEditorKind::Boolean, 0.0, 1.0, 1.0, {}},
         {"input.vibration_scale", L"Controls", L"Vibration strength",
          PcSettingEditorKind::Number, 0.0, 1.0, 0.1, {}, true, 1.0, 100.0, L"%"},
+        {"audio.surround", L"Audio", L"5.1 surround sound",
+         PcSettingEditorKind::Boolean, 0.0, 1.0, 1.0, {}},
         {"audio.master_volume", L"Audio", L"Master volume",
          PcSettingEditorKind::Number, 0.0, 1.0, 0.01, {}, true, 1.0, 100.0, L"%"},
         {"input.mouse_sensitivity", L"Controls", L"Mouse sensitivity",
@@ -270,6 +277,11 @@ const PcSettingPresentation& PcSettingPresentationFor(std::string_view key) {
         {"display.frame_limit",
          {L"Highest frame rate for the Custom setting (0 = no cap).",
           "display.frame_rate", "custom", true, false}},
+        {"display.simulation_rate",
+         {L"How often movement, physics, characters and scripts advance. The console game "
+          L"used 30; higher rates move everything in smaller steps at the same speed. If "
+          L"something in the story misbehaves, choose 30 and restart.",
+          {}, {}, false, false}},
         {"display.menu_frame_rate",
          {L"Menus, the title screen and loading run at up to about 60 FPS (48 on a 144 Hz "
           L"monitor). The menu backdrop costs more graphics work per frame than gameplay, so "
@@ -399,6 +411,10 @@ const PcSettingPresentation& PcSettingPresentationFor(std::string_view key) {
           L"play with keyboard and mouse, and Xbox buttons again as soon as you use a "
           L"controller.",
           {}, {}, false, true}},
+        {"audio.surround",
+         {L"Send six channels to your playback device. Configure 5.1 speakers in your system "
+          L"first. Falls back to stereo if the device rejects 5.1. Restart the game to apply.",
+          {}, {}, false, false}},
         {"audio.master_volume", {L"Overall game volume.", {}, {}, false, true}},
         {"general.language",
          {L"Language of the game's text and speech and of these settings. Automatic follows "

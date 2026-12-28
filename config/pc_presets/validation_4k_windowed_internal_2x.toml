@@ -52,12 +52,14 @@ frame_limit = 0
 frame_rate = "original"
 menu_frame_rate = "reduced"
 widescreen = false
+simulation_rate = 30
 
 [camera]
 field_of_view = 86.0
 
 [audio]
 master_volume = 1.0
+surround = false
 
 [input]
 keyboard_mouse = true

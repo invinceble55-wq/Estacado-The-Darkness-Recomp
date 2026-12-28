@@ -163,6 +163,10 @@ frame_rate = "refresh"
 menu_frame_rate = "reduced"
 widescreen = false
 
+# How often the game world advances per second (movement, physics, characters,
+# scripts): 30 (the console's), 60 or 120. The game speed is the same.
+simulation_rate = 30
+
 [streamline]
 # Experimental NVIDIA DLSS Frame Generation (#3): generated frames per rendered
 # frame, 0 = off. Only test builds offer it (DARKNESS_EXPERIMENTAL=frame_generation);
@@ -186,6 +190,8 @@ field_of_view = 86.0
 # Final host PCM output only. 1.0 preserves the exact title mix; 0.0 silences
 # physical playback without changing guest mixing, callbacks, or timing.
 master_volume = 1.0
+# Interleaved 48 kHz 5.1 PCM, with stereo fallback. Applies after restarting.
+surround = false
 
 [input]
 # Keyboard and mouse from the focused game window are merged into controller

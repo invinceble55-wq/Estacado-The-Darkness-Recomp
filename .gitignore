@@ -81,6 +81,7 @@ tools/*
 !tools/*.py
 !tools/xenos_shader_disasm/
 !tools/game_setup/
+!tools/linux/
 
 # Editors and OS
 .vs/

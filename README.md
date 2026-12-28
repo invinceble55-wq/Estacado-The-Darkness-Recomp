@@ -17,6 +17,12 @@ Estacado is and will stay free. If you enjoy it and want to support my work:
 > NVIDIA RTX graphics card. Other hardware (AMD, Intel, older NVIDIA, laptops)
 > is untested. Please report what you find.
 
+**Linux x86-64** (experimental). Extract the Linux archive on a Linux
+filesystem, install [umu-launcher](https://github.com/Open-Wine-Components/umu-launcher)
+and run `./estacado`. The native launcher starts the Windows player through
+Proton and VKD3D-Proton. See the [Linux and Steam Deck guide](https://github.com/invinceble55-wq/Estacado-The-Darkness-Recomp/blob/main/docs/STEAM_DECK_PROTON.md)
+for the setup steps, save locations and hardware testing limits.
+
 **Steam Deck:** a player reports that with 0.9.1 both the settings launcher
 and the game work on the Deck under Proton: the launcher starts there and
 launches into the game ([issue #2](https://github.com/invinceble55-wq/Estacado/issues/2)).
@@ -151,7 +157,10 @@ launcher says so for each.
 
 - **Performance / Frame Rate**: *Frame rate* (Original 30, 60, display
   refresh, custom, uncapped), *VSync* (VSync, VRR/G-SYNC/FreeSync,
-  immediate), *Menu frame rate*.
+  immediate), *Menu frame rate*, *Game simulation rate*
+  (30 world updates per second by default). The optional 60 and 120 settings
+  change simulation timing on restart. Keep a backup of your saves while
+  testing. If a scripted event misbehaves, return to 30 and restart.
 - **Display**: output resolution, window mode, monitor, *Fill wide and tall
   screens* (widescreen, experimental).
 - **Graphics Quality**: resolution scale, anti-aliasing, upscaling, motion
@@ -160,7 +169,10 @@ launcher says so for each.
 - **Controls / Key bindings**: keyboard and mouse, mouse look, sensitivity,
   button prompts (automatic, Xbox buttons or keyboard keys), controller
   options.
-- **Audio**: master volume.
+- **Audio**: master volume and optional 5.1 surround sound. For six-channel
+  PCM, configure 5.1 speakers in your operating system, enable **5.1 surround
+  sound** and restart the game. If the output device rejects both 5.1 layouts,
+  the game tries stereo. Stereo remains the default.
 - **Achievements**: the in-game notification.
 - **Language**.
 

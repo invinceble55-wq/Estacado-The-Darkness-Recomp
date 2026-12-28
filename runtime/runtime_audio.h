@@ -5,13 +5,17 @@
 
 // Xbox 360 XAudio render clients submit one 256-sample, six-channel frame at
 // 48 kHz. Samples are planar big-endian IEEE floats in FL, FR, FC, LFE, BL, BR
-// order. The host adapter downmixes that verified contract to interleaved
-// stereo PCM16 for the Windows wave output device.
+// order. The default stereo path downmixes to interleaved PCM16. An
+// explicitly selected 5.1 endpoint receives the six channels in that order.
 constexpr size_t kRuntimeXAudioChannelSamples = 256;
 constexpr size_t kRuntimeXAudioChannelCount = 6;
 constexpr size_t kRuntimeXAudioFrameBytes =
     kRuntimeXAudioChannelSamples * kRuntimeXAudioChannelCount * sizeof(float);
 constexpr size_t kRuntimeXAudioStereoSamples = kRuntimeXAudioChannelSamples * 2;
+constexpr size_t kRuntimeXAudioSurroundSamples =
+    kRuntimeXAudioChannelSamples * kRuntimeXAudioChannelCount;
+void ConfigureRuntimeAudioSurround(bool enabled) noexcept;
+void RuntimeAudioConvertFrameToSurroundPcm16(const uint8_t* guestFrame, int16_t* output);
 constexpr size_t kRuntimeXAudioHostSampleRate = 48000;
 constexpr size_t kRuntimeXAudioHostChannelCount = 2;
 constexpr size_t kRuntimeXAudioHostBitsPerSample = 16;

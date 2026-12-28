@@ -135,6 +135,8 @@ msaa_mode::Policy RuntimeMsaaModeFromPcConfig(
 
 // Runtime-owned host-output setting. Missing optional config/value preserves
 // exact identity volume; validated explicit values are 0..1.
+bool RuntimeAudioSurroundFromPcConfig(
+    const std::filesystem::path& path, const RuntimePcConfigSnapshot* snapshot = nullptr);
 double RuntimeAudioMasterVolumeFromPcConfig(
     const std::filesystem::path& path, const RuntimePcConfigSnapshot* snapshot = nullptr);
 
@@ -311,6 +313,10 @@ struct RuntimePcScaleTarget {
 // display.widescreen (V407): fill non-16:9 screens (runtime_widescreen.h).
 bool RuntimeWidescreenFromPcConfig(const std::filesystem::path& path,
                                    const RuntimePcConfigSnapshot* snapshot = nullptr);
+// display.simulation_rate: world updates per second, 30 (the title's own), 60
+// or 120; 30 when absent (runtime_rate_hooks.cpp).
+uint32_t RuntimeSimulationRateFromPcConfig(const std::filesystem::path& path,
+                                           const RuntimePcConfigSnapshot* snapshot = nullptr);
 RuntimePcScaleTarget RuntimePcScaleTargetFromContents(const std::string& contents,
                                                       const std::string& sourceName);
 std::string RuntimePcConfigWithAutomaticScale(const std::string& contents,
