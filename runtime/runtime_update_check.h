@@ -3,7 +3,7 @@
 // Update check for the launcher (#24): the project's public GitHub releases,
 // read once in the background when the launcher starts (players can turn it
 // off in About). A newer regular release shows an "Update available" button
-// that opens its release page; nothing is downloaded or installed.
+// that starts a verified install only when the player clicks it.
 
 #include <array>
 #include <optional>

@@ -79,7 +79,7 @@ target_link_libraries(TheDarkness PRIVATE XenonUtils bcrypt winmm tomlplusplus::
 set(DARKNESS_IMGUI_DIR "${CMAKE_CURRENT_LIST_DIR}/../external/ReXGlue/thirdparty/imgui")
 set(DARKNESS_REXGLUE_DIR "${CMAKE_CURRENT_LIST_DIR}/../external/ReXGlue")
 add_executable(TheDarknessSettings WIN32
-    settings_launcher.cpp runtime_user_data.cpp runtime_game_setup.cpp runtime_language_install.cpp runtime_update_check.cpp ui_language.cpp pc_settings_ui.cpp pc_settings_arabic.cpp pc_settings_utility_model.cpp
+    settings_launcher.cpp runtime_user_data.cpp runtime_game_setup.cpp runtime_language_install.cpp runtime_update_check.cpp runtime_update_install.cpp ui_language.cpp pc_settings_ui.cpp pc_settings_arabic.cpp pc_settings_utility_model.cpp
     pc_settings_schema.cpp runtime_single_instance.cpp runtime_auto_scale.cpp runtime_gpu_calibration_model.cpp runtime_gpu_calibration_store.cpp
     "${DARKNESS_REXGLUE_DIR}/src/ui/settings_panel.cpp"
     "${DARKNESS_REXGLUE_DIR}/src/ui/settings_schema.cpp"
@@ -88,6 +88,7 @@ add_executable(TheDarknessSettings WIN32
     "${DARKNESS_IMGUI_DIR}/backends/imgui_impl_win32.cpp"
     "${DARKNESS_IMGUI_DIR}/backends/imgui_impl_dx11.cpp")
 target_include_directories(TheDarknessSettings PRIVATE
+    "${DARKNESS_REXGLUE_DIR}/thirdparty" "${DARKNESS_REXGLUE_DIR}/thirdparty/tomlplusplus"
     "${CMAKE_CURRENT_LIST_DIR}" "${DARKNESS_REXGLUE_DIR}/include"
     "${DARKNESS_IMGUI_DIR}" "${DARKNESS_IMGUI_DIR}/backends")
 target_compile_options(TheDarknessSettings PRIVATE /EHsc)

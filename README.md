@@ -123,10 +123,19 @@ and opens the licence texts and the `logs` folder.
 
 ### Updating
 
-With update checks enabled in **About**, the launcher shows **Update available**
-when it finds a newer release. This opens the download page in your browser.
-Download the Windows ZIP, close the game and launcher, and extract the ZIP over
-the previous installation. Keep your portable files if you use portable mode.
+With update checks enabled in **About**, click **Update available** while
+the game is closed. Starting with 0.12.0, the Windows launcher downloads
+the ZIP from this project's GitHub release, checks its SHA-256 and package
+manifest, installs it and restarts. You can cancel before installation.
+The updater replaces only distributed files. It leaves saves, settings,
+photos, mods and imported game files in place. A failed file swap or
+launcher start triggers rollback. Keep the folder writable and let the
+update finish before shutting down.
+
+**Coming from 0.11.0 or earlier?** The old button still opens GitHub.
+Download the Windows ZIP once, close the game and launcher, and extract
+it over your existing installation. Keep your portable files. The next
+compatible release can be installed with one click.
 
 ### Saves and settings
 
@@ -225,16 +234,16 @@ request with it.
 - Open **Options > PC Settings** at the title or while paused. Adjust
   frame limits, display, graphics, audio and controls there. The launcher
   and the in-game panel share settings. Some changes require a restart.
-- Press **F6** during gameplay, or pause and select **Options > PC
-  Settings > Photo Mode on resume**, then return to play. The camera
-  runs live. Choose a safe spot because enemies can still move.
-  Move with WASD, change height with Q/E and look by dragging the right
-  mouse button. Use the sliders to move with a controller, adjust the lens,
-  change focus and depth of field, or tune filters, exposure, saturation,
-  contrast and vignette. **Save photo** or **F12** writes a BMP to the
-  screenshots folder under your user data. Press **F6** to return to play.
-  Camera travel is limited to the nearby scene. Moving behind a wall
-  or turning far from the original view can reveal missing geometry.
+- **Photo Mode now pauses gameplay.** Press **F6** in play or select
+  **Options > PC Settings > Photo Mode on resume** while paused and
+  return to play. Move with WASD, change height with Q/E and drag the
+  right mouse button to look. On a controller use both sticks and the
+  shoulder buttons. Use **Near clip** to cut away nearby objects,
+  including weapons. This can also hide parts of the environment.
+  Adjust the lens, focus, depth of field, filter, exposure, saturation,
+  contrast and vignette. **Save photo** or **F12** writes a BMP to your
+  screenshots folder. Press **F6** or **Back** to resume. Moving beyond
+  the original view can reveal missing geometry.
 - **Performance / Frame Rate** adds experimental frame generation.
   Leave it off or try 2x on supported GeForce RTX 40 and 50 cards.
   3x and 4x need compatible RTX 50 hardware. Restart to apply.
@@ -242,8 +251,14 @@ request with it.
   can smear HUD elements and subtitles.
 - **Graphics Quality > Ray tracing (screen-space AO)** adds optional
   contact shadows. Low and High trace rays against visible depth only.
-  Off is the default. This effect does not trace reflections or account
-  for objects outside the view.
+  Off is the default.
+- Under **Graphics Quality**, **Environment reflections** uses screen
+  depth and a 3D cache of nearby surfaces. **Path tracing (indirect light)**
+  samples light from this cache with one bounce on Low and two on High.
+  Both are experimental, off by default and require a restart. They can
+  reduce performance. The cache only knows surfaces seen recently, so
+  reflections can have gaps and moving objects can leave trails. The
+  game still uses its original renderer for the main image.
 - Reduced graphics memory use with temporal upscaling. The Low Power
   preset and a 30 FPS menu limit are available for lighter systems.
 

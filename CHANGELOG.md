@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.12.0 (pre-release)
+
+- **Photo Mode now pauses gameplay.** Press **F6** in play or select
+  **Options > PC Settings > Photo Mode on resume** while paused and
+  return to play. Move with WASD, change height with Q/E and drag the
+  right mouse button to look. On a controller use both sticks and the
+  shoulder buttons. Use **Near clip** to cut away nearby objects,
+  including weapons. This can also hide parts of the environment.
+  Adjust the lens, focus, depth of field, filter, exposure, saturation,
+  contrast and vignette. **Save photo** or **F12** writes a BMP to your
+  screenshots folder. Press **F6** or **Back** to resume. Moving beyond
+  the original view can reveal missing geometry.
+- Under **Graphics Quality**, **Environment reflections** uses screen
+  depth and a 3D cache of nearby surfaces. **Path tracing (indirect light)**
+  samples light from this cache with one bounce on Low and two on High.
+  Both are experimental, off by default and require a restart. They can
+  reduce performance. The cache only knows surfaces seen recently, so
+  reflections can have gaps and moving objects can leave trails. The
+  game still uses its original renderer for the main image.
+- **One-click Windows updates** are available for future compatible
+  releases. Install 0.12.0 manually once when upgrading from an older launcher.
+
 ## 0.11.0 (pre-release)
 
 - Open **Options > PC Settings** at the title or while paused. Adjust

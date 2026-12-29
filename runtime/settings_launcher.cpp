@@ -37,6 +37,7 @@
 #include "runtime_user_data.h"
 #include "runtime_single_instance.h"
 #include "runtime_update_check.h"
+#include "runtime_update_install.h"
 #include "ui_language.h"
 
 #include <rex/ui/rtl_text.h>
@@ -171,6 +172,7 @@ struct Launcher {
         std::optional<darkness::update_check::Release> newer;
     };
     std::shared_ptr<UpdateCheck> update = std::make_shared<UpdateCheck>();
+    std::unique_ptr<darkness::update_check::Installation> install;
     bool checkForUpdates = true;
     // Interface languages from <folder>/languages/*.toml (ui_language.h):
     // the choice ("auto", "english" or a file's code; launcher_prefs.toml),
@@ -1209,13 +1211,18 @@ void DrawHeader(Launcher& app) {
             ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.17f, 0.58f, 0.30f, 1.0f));
             ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0.10f, 0.38f, 0.19f, 1.0f));
             if (ImGui::Button((label + "##update").c_str())) {
-                const std::wstring url(newer->url.begin(), newer->url.end());
-                ShellExecuteW(nullptr, L"open", url.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+                if (app.job->worker.joinable() || app.packJob->worker.joinable()) {
+                    ShowModal(app, Tr(app, "Update"), Tr(app, "Wait for setup to finish."));
+                } else if (RuntimeSingleInstance::Exists(kRuntimeTitleLockName)) {
+                    ShowModal(app, Tr(app, "Update"), Tr(app, "Close the game first"));
+                } else if ((ui::PendingKeys(app.model).empty() && app.loadedPreset < 0) || Save(app)) {
+                    app.install = std::make_unique<darkness::update_check::Installation>();
+                    app.install->Start(app.directory, app.packageVersion, *newer);
+                }
             }
             ImGui::PopStyleColor(3);
             if (ImGui::IsItemHovered()) {
-                ImGui::SetTooltip("%s", Shown(app, Tr(app, "Opens the release page in your browser. "
-                                                         "Download the new version there.")).c_str());
+                ImGui::SetTooltip("%s", Shown(app, Tr(app, "Downloads, verifies and installs the update, then restarts the launcher.")).c_str());
             }
         }
         // 7b: the launcher's language (with Arabic chosen in Language, that
@@ -1490,7 +1497,7 @@ void SaveLauncherPrefs(const Launcher& app) {
 }
 
 // #24: looks for a newer public release in the background. Only the release
-// list is read; the button opens the release page.
+// list is read automatically. Installation requires a click.
 // DARKNESS_UPDATE_CHECK_VERSION=<version> checks as that version (tests).
 void StartUpdateCheck(Launcher& app) {
     std::string current = app.packageVersion;
@@ -1774,7 +1781,41 @@ void DrawAbout(Launcher& app) {
     ImGui::EndPopup();
 }
 
+// Keep the ImGui thread responsive while the worker verifies and swaps files.
+// Only the worker touches the installation during the swap.
+bool DrawUpdate(Launcher& app) {
+    if (!app.install) return false;
+    using Phase = darkness::update_check::Installation::Phase;
+    auto& job = *app.install;
+    const auto phase = job.phase.load();
+    if (phase == Phase::Restarted) {
+        PostQuitMessage(0);
+        return true;
+    }
+    if (phase == Phase::Failed) {
+        if (!job.cancel || job.error.find("Recovery incomplete") == 0)
+            ShowModal(app, Tr(app, "Update failed"), job.error);
+        app.install.reset();
+        return false;
+    }
+    const auto* view = ImGui::GetMainViewport();
+    ImGui::SetNextWindowPos(view->GetCenter(), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
+    ImGui::Begin("##updateProgress", nullptr, ImGuiWindowFlags_NoDecoration |
+                 ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_AlwaysAutoResize);
+    const char* label = phase == Phase::Checking ? "Checking the release..." :
+                        phase == Phase::Downloading ? "Downloading update..." :
+                        phase == Phase::Verifying ? "Verifying files..." :
+                        "Installing and restarting...";
+    ImGui::TextUnformatted(Shown(app, Tr(app, label)).c_str());
+    ImGui::ProgressBar(job.percent.load() / 100.0f, ImVec2(ImGui::GetFontSize() * 19.0f, 0));
+    if (phase != Phase::Installing && !job.cancel &&
+        ImGui::Button(Shown(app, Tr(app, "Cancel")).c_str())) job.cancel = true;
+    ImGui::End();
+    return true;
+}
+
 void DrawFrame(Launcher& app) {
+    if (DrawUpdate(app)) return;
     const ImGuiViewport* viewport = ImGui::GetMainViewport();
     ImGui::SetNextWindowPos(viewport->WorkPos);
     ImGui::SetNextWindowSize(viewport->WorkSize);
@@ -1972,11 +2013,12 @@ void ApplyScale(Launcher& app) {
 
 }  // namespace
 
-int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int showCommand) {
+int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR args, int showCommand) {
     ImGui_ImplWin32_EnableDpiAwareness();
 
     Launcher app;
     app.directory = ExecutableDirectory();
+    if (args) darkness::update_check::FinishRestart(app.directory, args);
     // Saves and settings live in Saved Games (0.9.1). The first start after
     // an update from 0.9.0 copies them there from this folder (not while the
     // game runs: it may be saving). The local data folder (logs, packs, the
@@ -2204,7 +2246,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int showCommand) {
             if (message.message == WM_QUIT) running = false;
         }
         if (!running) break;
-        if (IsIconic(window)) {
+        if (IsIconic(window) && !app.install) {
             Sleep(20);
             continue;
         }
@@ -2251,6 +2293,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int showCommand) {
         g_swapChain->Present(1, 0);
     }
 
+    app.install.reset();  // cancel downloads or wait for the transaction to finish
     StopGameSetup(app);
     ImGui_ImplDX11_Shutdown();
     ImGui_ImplWin32_Shutdown();

@@ -173,6 +173,7 @@ struct GraphicsAdapter {
     SettingsPollFn settings_poll{};
     SettingsSavedFn settings_saved{};
     SettingsOverlayOpenFn settings_overlay_open{};
+    SettingsOverlayOpenFn photo_active{};
     void (*open_pc_settings)(void*){};
     TestPadButtonsFn test_pad_buttons{};
     CloseRequestedFn close_requested{};
@@ -721,6 +722,8 @@ bool InitializeRuntimeGraphics(uint8_t* guest_virtual_base) {
             adapter.module, "rex_gpu_embedded_settings_saved");
         adapter.open_pc_settings = ResolveOptional<decltype(adapter.open_pc_settings)>(
             adapter.module, "rex_gpu_embedded_open_pc_settings");
+        adapter.photo_active = ResolveOptional<SettingsOverlayOpenFn>(
+            adapter.module, "rex_gpu_embedded_photo_active");
         adapter.settings_overlay_open = ResolveOptional<SettingsOverlayOpenFn>(
             adapter.module, "rex_gpu_embedded_settings_overlay_open");
         adapter.test_pad_buttons = ResolveOptional<TestPadButtonsFn>(
@@ -965,6 +968,11 @@ void RuntimeGraphicsSettingsSaved(const std::string& saved, const std::string& s
 
 void RuntimeOpenPcSettings() noexcept {
     if (adapter.open_pc_settings && RuntimeGraphicsIsActive()) adapter.open_pc_settings(adapter.gpu);
+}
+
+bool RuntimePhotoActive() noexcept {
+    return adapter.active.load(std::memory_order_acquire) && adapter.gpu &&
+           adapter.photo_active && adapter.photo_active(adapter.gpu) != 0;
 }
 
 bool RuntimeGraphicsSettingsOverlayOpen() noexcept {

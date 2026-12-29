@@ -79,6 +79,11 @@ const std::vector<PcEditableSettingSpec>& PcEditableSettingsSchema() {
         {"graphics.ray_tracing", L"Graphics Quality", L"Ray tracing (screen-space AO)",
          PcSettingEditorKind::Choice, 0.0, 0.0, 0.0,
          {{"off", L"Off"}, {"low", L"Low (6 rays)"}, {"high", L"High (12 rays)"}}},
+        {"graphics.reflections", L"Graphics Quality", L"Environment reflections",
+         PcSettingEditorKind::Choice, 0.0, 0.0, 0.0, {{"off", L"Off"}, {"on", L"On"}}},
+        {"graphics.path_tracing", L"Graphics Quality", L"Path tracing (indirect light)",
+         PcSettingEditorKind::Choice, 0.0, 0.0, 0.0,
+         {{"off", L"Off"}, {"low", L"Low (1 bounce)"}, {"high", L"High (2 bounces)"}}},
         // V504 (#16): the title's scene MSAA (runtime_msaa_mode_policy.h).
         {"graphics.msaa_mode", L"Graphics Quality", L"Multisampling (MSAA)",
          PcSettingEditorKind::Choice, 0.0, 0.0, 0.0,
@@ -316,6 +321,12 @@ const PcSettingPresentation& PcSettingPresentationFor(std::string_view key) {
          {L"Traces short rays against visible scene depth to shade corners and contact areas. "
           L"Off-screen objects cannot cast shadows. This effect uses compute shaders, without "
           L"hardware DXR. Higher settings cost more GPU time. Applies at the next start.",
+          {}, {}, false, false}},
+        {"graphics.reflections",
+         {L"Experimental. Reflects nearby surfaces using screen depth and a 3D cache of recent views. Missing or moving objects can leave gaps or trails. Restart to apply.",
+          {}, {}, false, false}},
+        {"graphics.path_tracing",
+         {L"Experimental. Traces diffuse light paths through a voxel model built from recent views. Adds indirect lighting to the original rendering. High uses four paths with two bounces. Restart to apply.",
           {}, {}, false, false}},
         {"graphics.msaa_mode",
          {L"The game's own edge smoothing of the 3D scene. The console dropped from 4x to 2x "

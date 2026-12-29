@@ -92,6 +92,12 @@ int main() {
               present->choices[1].value == "immediate" && !present->choices[1].advanced &&
               present->choices[2].value == "vrr" && present->choices[2].advanced,
           "VSync is On/Off with the VRR variant in the advanced view");
+    const auto* indirect = schema.Find("graphics.path_tracing");
+    const auto* refl = schema.Find("graphics.reflections");
+    check(indirect && !indirect->live && indirect->choices.size() == 3 &&
+              indirect->choices[0].value == "off" && refl && !refl->live &&
+              refl->choices.size() == 2 && refl->choices[0].value == "off",
+          "environment lighting defaults off and is available at restart");
     const ui::Setting* rt = schema.Find("graphics.ray_tracing");
     check(rt && !rt->live && rt->choices.size() == 3 && rt->choices[0].value == "off" &&
               rt->choices[1].value == "low" && rt->choices[2].value == "high",

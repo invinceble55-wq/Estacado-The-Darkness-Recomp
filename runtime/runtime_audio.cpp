@@ -887,6 +887,12 @@ public:
             {
                 std::unique_lock<std::mutex> lock(mutex_);
                 if (shuttingDown_ || GuestRuntimeStopRequested()) return 0;
+                // Let the short hardware queue drain. Do not pull further
+                // mixer samples or advance dialogue during Photo Mode.
+                if (RuntimePhotoPaused()) {
+                    wake_.wait_for(lock, std::chrono::milliseconds(5));
+                    continue;
+                }
                 const auto now = std::chrono::steady_clock::now();
                 auto nextWake = now + std::chrono::milliseconds(100);
                 bool found = false;
