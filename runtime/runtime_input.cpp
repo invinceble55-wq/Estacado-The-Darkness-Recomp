@@ -47,6 +47,7 @@ std::array<RuntimeMergedInputSlot, XUSER_MAX_COUNT> mergedInputSlots;
 // Back + Start opens the settings overlay (#7): one chord filter per user.
 std::mutex overlayChordMutex;
 std::array<RuntimeOverlayChordFilter, XUSER_MAX_COUNT> overlayChordFilters;
+std::array<RuntimeOverlayRelease, XUSER_MAX_COUNT> overlayReleaseFilters;
 
 using XInputGetCapabilitiesFn = DWORD(WINAPI*)(DWORD, DWORD, XINPUT_CAPABILITIES*);
 using XInputGetStateFn = DWORD(WINAPI*)(DWORD, XINPUT_STATE*);
@@ -663,12 +664,16 @@ uint32_t QueryGuestInputState(uint8_t* base, uint32_t userIndex,
         keyboardMouseState.thumbRY = keyboardMouseNative.thumbRY;
         guest = MergeRuntimeInputStates(guest, keyboardMouseState);
     }
+    auto& release = overlayReleaseFilters[actualUserIndex % XUSER_MAX_COUNT];
     if (RuntimeGraphicsSettingsOverlayOpen()) {
+        release.Filter(guest.buttons, true);
         // The in-game settings overlay owns input while open: the title sees
         // an idle pad (host input only; no guest state is touched).
         const uint32_t packet = guest.packetNumber;
         guest = RuntimeInputState{};
         guest.packetNumber = packet;
+    } else {
+        guest.buttons = release.Filter(guest.buttons, false);
     }
     if (mergedSlot) guest = mergedSlot->packets.Publish(guest);
     StoreGuestInputState(base, output, guest);

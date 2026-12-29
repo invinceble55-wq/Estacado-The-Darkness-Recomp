@@ -1,5 +1,32 @@
 # Changelog
 
+## 0.11.0 (pre-release)
+
+- Open **Options > PC Settings** at the title or while paused. Adjust
+  frame limits, display, graphics, audio and controls there. The launcher
+  and the in-game panel share settings. Some changes require a restart.
+- Press **F6** during gameplay, or pause and select **Options > PC
+  Settings > Photo Mode on resume**, then return to play. The camera
+  runs live. Choose a safe spot because enemies can still move.
+  Move with WASD, change height with Q/E and look by dragging the right
+  mouse button. Use the sliders to move with a controller, adjust the lens,
+  change focus and depth of field, or tune filters, exposure, saturation,
+  contrast and vignette. **Save photo** or **F12** writes a BMP to the
+  screenshots folder under your user data. Press **F6** to return to play.
+  Camera travel is limited to the nearby scene. Moving behind a wall
+  or turning far from the original view can reveal missing geometry.
+- **Performance / Frame Rate** adds experimental frame generation.
+  Leave it off or try 2x on supported GeForce RTX 40 and 50 cards.
+  3x and 4x need compatible RTX 50 hardware. Restart to apply.
+  Extra displayed frames do not speed up the simulation. Fast movement
+  can smear HUD elements and subtitles.
+- **Graphics Quality > Ray tracing (screen-space AO)** adds optional
+  contact shadows. Low and High trace rays against visible depth only.
+  Off is the default. This effect does not trace reflections or account
+  for objects outside the view.
+- Reduced graphics memory use with temporal upscaling. The Low Power
+  preset and a 30 FPS menu limit are available for lighter systems.
+
 ## 0.10.0 (pre-release)
 
 - Added optional six-channel PCM output for 5.1 systems (#34). Enable it in

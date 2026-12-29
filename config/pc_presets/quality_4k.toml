@@ -22,6 +22,7 @@ language = "english"
 achievement_notifications = true
 
 [graphics]
+ray_tracing = "off"
 motion_blur = false
 motion_blur_off_shader_pack = ""
 hd_textures = false

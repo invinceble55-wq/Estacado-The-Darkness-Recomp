@@ -7,12 +7,11 @@ param(
     # Also write <Output>.zip.
     [switch]$Zip,
     # Ready-made player package: the ReXGlue DLLs from the player build
-    # (scripts/build-rexglue.ps1 -Player: no DLSS SDK, no paths of this
-    # machine); NVIDIA DLSS is then left out.
+    # (scripts/build-rexglue.ps1 -Player) with no local paths or OpenXR.
     [switch]$Player,
+    [switch]$FrameGeneration,
     # Which SDK runtimes to include when their DLLs are present (dlss, fsr, xess;
-    # none: no upscaler runtime, as in the public release while temporal AA is
-    # shelved).
+    # none: no upscaler runtime).
     [string[]]$Sdk = @('dlss', 'fsr', 'xess'),
     # The name for the documents' Estacado (default: DARKNESS_PRODUCT_NAME
     # from runtime/product_name.h, the name the programs show).
@@ -120,6 +119,28 @@ foreach ($vendor in $sdkRuntime) {
 }
 if (Test-Path -LiteralPath (Join-Path $out 'nvngx_dlss.dll')) {
     Add-File (Join-Path $docs 'licenses/NVIDIA_DLSS_END_USER_TERMS.txt') 'licenses/NVIDIA_DLSS_END_USER_TERMS.txt' -Unchecked
+}
+
+if ($FrameGeneration) {
+    if (!$Player -or $Sdk -notcontains 'dlss') { throw 'Frame generation packaging needs -Player and the DLSS runtime.' }
+    $playerCache = Join-Path $root 'external/ReXGlue/out/build/win-amd64-player/CMakeCache.txt'
+    if (!(Select-String -LiteralPath $playerCache -Pattern '^REXGLUE_ENABLE_OPENXR:BOOL=OFF$' -Quiet) -or
+        !(Select-String -LiteralPath $playerCache -Pattern '^REXGLUE_STREAMLINE_SDK_DIR:[^=]+=.*/Streamline_2\.14\.1$' -Quiet)) {
+        throw 'Rebuild with scripts/build-rexglue.ps1 -Player -FrameGeneration'
+    }
+    $sdkRoot = Join-Path $deps 'Streamline_2.14.1'
+    foreach ($name in 'sl.interposer.dll','sl.common.dll','sl.pcl.dll','sl.reflex.dll','sl.dlss_g.dll','nvngx_dlssg.dll') {
+        $path = Join-Path $sdkRoot "bin/x64/$name"
+        $signature = Get-AuthenticodeSignature -LiteralPath $path
+        if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.GetNameInfo('SimpleName', $false) -ne 'NVIDIA Corporation') {
+            throw "Expected NVIDIA production signature for $name"
+        }
+        Add-File $path $name -Unchecked
+    }
+    Add-File (Join-Path $sdkRoot 'license.txt') 'licenses/Streamline_MIT.txt' -Unchecked
+    Add-File (Join-Path $sdkRoot '3rd-party-licenses.md') 'licenses/Streamline_third_party.md' -Unchecked
+    Add-File (Join-Path $sdkRoot 'bin/x64/nvngx_dlss.license.txt') 'licenses/NVIDIA_DLSSG_LICENSE.txt' -Unchecked
+    Add-File (Join-Path $sdkRoot 'bin/x64/reflex.license.txt') 'licenses/NVIDIA_REFLEX_LICENSE.txt' -Unchecked
 }
 
 # Our licence, the notices and the component licences.

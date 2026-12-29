@@ -132,6 +132,7 @@ bool RuntimeGraphicsSettingsConfigure(const std::string& schema, const std::stri
                                       const std::string& defaults, bool persistence) noexcept;
 bool RuntimeGraphicsSettingsPoll(std::string& changes);
 void RuntimeGraphicsSettingsSaved(const std::string& saved, const std::string& status) noexcept;
+void RuntimeOpenPcSettings() noexcept;
 bool RuntimeGraphicsSettingsOverlayOpen() noexcept;
 // Developer test input: the script's virtual controller buttons (`pad`, XInput
 // wButtons), 0 without a driving script. Joins the native controller path.

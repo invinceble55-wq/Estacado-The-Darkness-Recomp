@@ -110,6 +110,7 @@ add_dependencies(TheDarkness TheDarknessSettings)
 set(DARKNESS_PC_PRESET_NAMES
     enhanced
     performance
+    low_power_720p
     original
     original_720p
     native_desktop_original

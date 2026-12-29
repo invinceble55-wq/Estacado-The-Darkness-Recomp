@@ -71,6 +71,7 @@ language = "auto"
 achievement_notifications = true
 
 [graphics]
+ray_tracing = "off"
 # false selects the exact sibling shader permutations that remove only the
 # camera motion blur while retaining exposure, RGB-map color grading, glow
 # and gamma behavior. true is the Xbox title-native final composite.
@@ -159,7 +160,7 @@ frame_rate = "refresh"
 # Menus, the title screen and loading: "reduced" runs them at about 60 FPS
 # at most (a whole divisor of the refresh with VSync, 48 on 144 Hz) - the
 # menu backdrop costs more GPU time per frame than gameplay; "full" uses
-# the gameplay frame rate.
+# the gameplay frame rate. "battery" caps menus near 30 FPS.
 menu_frame_rate = "reduced"
 widescreen = false
 
@@ -169,8 +170,8 @@ simulation_rate = 30
 
 [streamline]
 # Experimental NVIDIA DLSS Frame Generation (#3): generated frames per rendered
-# frame, 0 = off. Only test builds offer it (DARKNESS_EXPERIMENTAL=frame_generation);
-# otherwise it is always 0.
+# frame on supported hardware. 0 = off, 1 = 2x, 2 = 3x, 3 = 4x.
+# Requires the frame generation runtime. Restart after changes.
 frame_generation = 0
 
 [cheats]

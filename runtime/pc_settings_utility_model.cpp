@@ -20,14 +20,15 @@ struct KnownPreset {
     PcPresetAudience audience;
 };
 
-// V330: players see three quality levels (their output follows the monitor);
+// V330: players see three desktop profiles and a fixed 720p profile;
 // Steam Deck is offered on a Deck; the output-path, validation and developer
 // presets stay packaged for the advanced view.
-constexpr std::array<KnownPreset, 12> kKnownPresets{{
+constexpr std::array<KnownPreset, 13> kKnownPresets{{
     {L"enhanced", L"Enhanced (recommended)", 0, PcPresetAudience::Player},
     {L"performance", L"Performance (for weaker PCs)", 1, PcPresetAudience::Player},
     {L"original", L"Original (console look)", 2, PcPresetAudience::Player},
     {L"steam_deck_800p_compatibility", L"Steam Deck", 3, PcPresetAudience::SteamDeck},
+    {L"low_power_720p", L"Low power (720p, 30 FPS)", 4, PcPresetAudience::Player},
     {L"original_720p", L"Original, 1280 x 720 output (Xbox-compatible)", 10,
      PcPresetAudience::Developer},
     {L"native_desktop_original", L"Native desktop, original rendering", 11,

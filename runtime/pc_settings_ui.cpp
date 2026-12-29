@@ -31,6 +31,19 @@ bool PcExperimentalFeature(std::string_view name) {
     return false;
 }
 
+bool PcFrameGenerationAvailable(const std::filesystem::path& folder) {
+    // Experimental headset launchers have their own presentation path.
+    if (std::getenv("REX_DISPLAY_VR") || std::getenv("REX_DISPLAY_VR_SIMULATE")) return false;
+    if (PcExperimentalFeature("frame_generation")) return true;
+    // Old and partial installs must keep plain rendering available.
+    for (const auto* name : {L"sl.interposer.dll", L"sl.common.dll", L"sl.pcl.dll",
+                             L"sl.reflex.dll", L"sl.dlss_g.dll", L"nvngx_dlssg.dll"}) {
+        std::error_code ec;
+        if (!std::filesystem::is_regular_file(folder / name, ec)) return false;
+    }
+    return true;
+}
+
 PcSettingsOffer PcSettingsOfferFor(const std::filesystem::path& gameFolder, bool downloadable) {
     return PcSettingsOfferFor(gameFolder, gameFolder, downloadable);
 }
@@ -40,7 +53,7 @@ PcSettingsOffer PcSettingsOfferFor(const std::filesystem::path& dataFolder,
                                    bool downloadable) {
     PcSettingsOffer offer;
     offer.temporalAa = PcExperimentalFeature("temporal_aa");
-    offer.frameGeneration = PcExperimentalFeature("frame_generation");
+    offer.frameGeneration = PcFrameGenerationAvailable(programFolder);
     rex::ui::settings::LanguagePackFolder installed =
         rex::ui::settings::ScanLanguagePackFolder(dataFolder / L"language_packs" / L"arabic");
     if (!(installed.strings && installed.fonts) && programFolder != dataFolder) {

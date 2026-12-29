@@ -92,6 +92,13 @@ int main() {
         check(merge != std::string::npos && filter < merge,
               "the filter runs before the keyboard merge");
     }
+    {
+        RuntimeOverlayRelease release;
+        check(!release.Filter(0x2000, true), "Back belongs to overlay");
+        check(release.Filter(0x2001, false) == 1, "closing Back cannot also exit Options");
+        check(!release.Filter(0, false), "release");
+        check(release.Filter(0x2000, false) == 0x2000, "fresh Back works");
+    }
     if (!passed) return 1;
     std::cout << "runtime_overlay_chord: all checks passed\n";
     return 0;

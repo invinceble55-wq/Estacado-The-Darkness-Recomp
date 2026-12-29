@@ -236,6 +236,11 @@ STRINGS = {
     "Same as gameplay": "Как в игре",
     "Internal scale": "Внутренний масштаб",
     "Anti-aliasing": "Сглаживание",
+    "Ray tracing (screen-space AO)": "Трассировка лучей (экранное затенение)",
+    "Low (6 rays)": "Низкая (6 лучей)",
+    "High (12 rays)": "Высокая (12 лучей)",
+    "Traces short rays against visible scene depth to shade corners and contact areas. Off-screen objects cannot cast shadows. This effect uses compute shaders, without hardware DXR. Higher settings cost more GPU time. Applies at the next start.":
+        "Короткие лучи по видимой глубине сцены затеняют углы и места соприкосновения. Объекты за пределами экрана не отбрасывают тени. Используются вычислительные шейдеры без аппаратного DXR. Высокое качество требует больше ресурсов видеокарты. Изменения вступят в силу при следующем запуске.",
     "Multisampling (MSAA)": "Мультисэмплинг (MSAA)",
     "Always 4x (recommended)": "Всегда 4x (рекомендуется)",
     "Automatic (game)": "Автоматически (как в игре)",
@@ -333,8 +338,13 @@ STRINGS = {
         "Скорость игры одинакова при любой частоте кадров. С VSync плавно идёт частота, на которую делится частота монитора; другие частоты плавны только на мониторах с G-SYNC/FreeSync. «30 (оригинал)» сохраняет темп консоли.",
     "Highest frame rate for the Custom setting (0 = no cap).":
         "Наибольшая частота кадров для варианта «Своё ограничение» (0 = без ограничения).",
-    "Menus, the title screen and loading run at up to about 60 FPS (48 on a 144 Hz monitor). The menu backdrop costs more graphics work per frame than gameplay, so this saves power, heat and fan noise.":
-        "Меню, заставка и загрузка идут примерно до 60 FPS (48 на мониторе 144 Гц). Фон меню требует от видеокарты больше работы на кадр, чем сама игра, поэтому так экономятся энергия, нагрев и шум вентиляторов.",
+    "PC SETTINGS": "НАСТРОЙКИ ПК",
+    "Options": "Параметры",
+    "Back": "Назад",
+    "Battery saver (30 FPS)": "Экономия заряда (30 FPS)",
+    "Low power (720p, 30 FPS)": "Энергосбережение (720p, 30 FPS)",
+    "Reduced targets up to 60 FPS in menus and loading screens. Battery saver targets up to 30 FPS there. Gameplay keeps its own frame rate.":
+        "В меню и при загрузке пониженная частота ограничена 60 FPS, а режим экономии заряда ограничен 30 FPS. Частота кадров в игре остаётся прежней.",
     "Renders the 3D scene at a multiple of the console's 1280 x 720, then fits it to your screen (2x on a 1080p screen is supersampling). Automatic times your graphics card on the title screen once, then picks the highest scale that keeps the busiest street at your recommended frame rate (60-120 FPS); until then it guesses from video memory. With Upscaling on Automatic, a scale below your screen uses AMD FSR 1. 3x costs about twice 2x on the graphics card (about 100 FPS on a current high-end card in the busiest street).":
         "Рисует 3D-сцену в кратном консольному 1280 x 720 разрешении и затем подгоняет её под экран (2x на экране 1080p — это суперсэмплинг). «Автоматически» один раз замеряет видеокарту на заставке и выбирает наибольший масштаб, при котором самая нагруженная улица идёт с рекомендуемой частотой кадров (60-120 FPS); до замера масштаб оценивается по объёму видеопамяти. Если «Масштабирование» стоит на «Автоматически», масштаб ниже разрешения экрана использует AMD FSR 1. 3x нагружает видеокарту примерно вдвое сильнее, чем 2x (около 100 FPS на современной топовой видеокарте на самой нагруженной улице).",
     "Smooths jagged edges after rendering. FXAA Extreme is smoother but softer; SMAA finds real edges and keeps textures and text sharper.":

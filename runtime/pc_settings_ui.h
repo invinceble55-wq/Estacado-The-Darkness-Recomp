@@ -27,6 +27,7 @@ struct PcSettingsOffer {
 // The developer switch for shelved features: DARKNESS_EXPERIMENTAL names them
 // (temporal_aa, arabic), separated by commas or spaces.
 bool PcExperimentalFeature(std::string_view name);
+bool PcFrameGenerationAvailable(const std::filesystem::path& programFolder);
 
 // What a game folder offers. Arabic: a pack installed in
 // language_packs\arabic, a pack archive the package carries

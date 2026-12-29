@@ -750,7 +750,7 @@ int main(int argc, char** argv) {
             int64_t shelvedFrameGeneration = 0;
             graphicsPcConfigContents = RuntimePcConfigWithShelvedFrameGeneration(
                 graphicsPcConfigContents, startupPcConfig.origin().u8string(),
-                PcExperimentalFeature("frame_generation"), &shelvedFrameGeneration);
+                PcFrameGenerationAvailable(executableDirectory), &shelvedFrameGeneration);
             if (shelvedFrameGeneration) {
                 std::cout << "PC_CONFIG_SHELVED frame_generation=" << shelvedFrameGeneration
                           << " applied=0\n";

@@ -92,8 +92,12 @@ int main() {
               present->choices[1].value == "immediate" && !present->choices[1].advanced &&
               present->choices[2].value == "vrr" && present->choices[2].advanced,
           "VSync is On/Off with the VRR variant in the advanced view");
+    const ui::Setting* rt = schema.Find("graphics.ray_tracing");
+    check(rt && !rt->live && rt->choices.size() == 3 && rt->choices[0].value == "off" &&
+              rt->choices[1].value == "low" && rt->choices[2].value == "high",
+          "screen-space ray tracing is a restart choice in both settings surfaces");
     const ui::Setting* menu = schema.Find("display.menu_frame_rate");
-    check(menu && menu->live && menu->choices.size() == 2 && menu->choices[0].value == "reduced",
+    check(menu && menu->live && menu->choices.size() == 3 && menu->choices[1].value == "battery" && menu->choices[0].value == "reduced",
           "menu frame rate applies now and offers reduced first");
     check(scale && scale->choices.size() == 8 && scale->choices[0].value == "0" &&
               scale->choices[2].label == "2x - 2560 x 1440" && !scale->choices[3].advanced &&
@@ -535,6 +539,13 @@ int main() {
     std::error_code error;
     std::filesystem::remove_all(folder, error);
     std::filesystem::create_directories(folder / "language_packs", error);
+    const auto fg = folder / "fg";
+    std::filesystem::create_directories(fg);
+    for (const auto* name : {"sl.interposer.dll", "sl.common.dll", "sl.pcl.dll", "sl.reflex.dll",
+                              "sl.dlss_g.dll", "nvngx_dlssg.dll"}) std::ofstream(fg / name) << "fixture";
+    check(PcSettingsOfferFor(fg).frameGeneration, "packaged frame generation offered");
+    std::filesystem::remove(fg / "sl.common.dll");
+    check(!PcSettingsOfferFor(fg).frameGeneration, "incomplete frame generation package hidden");
     const PcSettingsOffer none = PcSettingsOfferFor(folder);
     const PcSettingsOffer download = PcSettingsOfferFor(folder, true);
     std::ofstream(folder / "language_packs" / "arabic_language_pack.zip") << "zip";

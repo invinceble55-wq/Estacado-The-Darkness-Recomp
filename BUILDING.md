@@ -73,3 +73,13 @@ builds you share.
 | `scripts/package.ps1` | player package from the build outputs |
 | `tools/game_setup` | disc image check and extraction (also in the launcher) |
 
+
+### Optional frame generation
+
+For the 0.11.0 Windows player, extract the production Streamline 2.14.1
+SDK to `build/deps/Streamline_2.14.1` with its `include` and `bin/x64`
+directories intact. Review the SDK terms first. Use
+`scripts/build-rexglue.ps1 -Player -FrameGeneration` and pass
+`-Player -FrameGeneration -Sdk dlss,fsr,xess` when packaging.
+Without the production runtime files the frame generation selector
+is unavailable. The game defaults to standard rendering.

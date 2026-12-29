@@ -46,6 +46,13 @@ CLI11, inja, Catch2, glslang, SPIRV tools and headers, Vulkan headers, volk
 and VMA (their own permissive licences).
 
 AMD, FidelityFX and FSR are trademarks of Advanced Micro Devices, Inc. Intel and XeSS are trademarks of Intel Corporation.
+Packages with Frame Generation also ship the unmodified NVIDIA Streamline
+interposer, common, PCL, Reflex and DLSS-G plugins and the NVIDIA DLSS-G
+runtime (nvngx_dlssg.dll). See licenses/Streamline_MIT.txt,
+licenses/Streamline_third_party.md, licenses/NVIDIA_DLSSG_LICENSE.txt,
+licenses/NVIDIA_REFLEX_LICENSE.txt and licenses/NVIDIA_DLSS_END_USER_TERMS.txt.
+The proprietary NVIDIA binaries are excluded from this project's MIT license.
+
 This product uses NVIDIA DLSS. NVIDIA, the NVIDIA logo, GeForce, GeForce RTX, RTX and DLSS are
 trademarks and/or registered trademarks of NVIDIA Corporation in the U.S. and other countries.
 The NVIDIA components are licensed by NVIDIA under its own terms; this project's open-source

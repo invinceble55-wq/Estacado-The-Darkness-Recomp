@@ -310,7 +310,7 @@ void UpdateMenuState(uint8_t* base) {
     const bool clientRunning = framesWithoutClient < 4;
     const Gate gate = ReadGate(base);
     const bool modal = gate.window && gate.modal;
-    const int menu = (!clientRunning || modal) ? 1 : 0;
+    const int menu = modal && clientRunning ? 2 : (!clientRunning || modal) ? 1 : 0;
     // The front end's screens (no client, a menu window) are told apart by
     // the class (vtable) of the window's active screen object; measured
     // automatic settings time the main menu's 3D backdrop (V338).
@@ -325,10 +325,10 @@ void UpdateMenuState(uint8_t* base) {
     std::fprintf(stderr,
                  "RUNTIME_MENU_STATE menu=%d client=%u window=0x%08X window_vtable=0x%08X "
                  "modal=%u screen_class=0x%08X context=0x%08X\n",
-                 menu, clientRunning ? 1u : 0u, gate.window, gate.windowVtable, gate.modal,
+                 menu != 0 ? 1 : 0, clientRunning ? 1u : 0u, gate.window, gate.windowVtable, gate.modal,
                  screenClass, gate.context);
     std::fflush(stderr);
-    if (changed) RuntimeGraphicsSetMenuState(menu != 0 ? 1u : 0u);
+    if (changed) RuntimeGraphicsSetMenuState(uint32_t(menu));
 }
 
 }  // namespace

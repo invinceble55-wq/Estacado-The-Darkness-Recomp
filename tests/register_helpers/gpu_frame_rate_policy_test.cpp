@@ -133,6 +133,17 @@ int main() {
                           144.0);
   check(p.limit_fps == 40, "menus never run faster than gameplay");
 
+  for (const double hz : {60., 90., 120., 144., 240.}) {
+    p = MenuFrameRatePolicy(ResolveFrameRatePolicy(FrameRateMode::kRefresh, 0, true, hz),
+                            true, hz, true);
+    check(p.target_fps == 30 && (hz <= 120 ? p.vsync_interval == hz / 30 : p.limit_fps == 30),
+          "battery cap on handheld and desktop displays");
+  }
+  p = MenuFrameRatePolicy(gameplay144, false, 144, true);
+  check(p.limit_fps == 30, "battery without vsync");
+  p = MenuFrameRatePolicy(ResolveFrameRatePolicy(FrameRateMode::kCustom, 24, false, 90),
+                          false, 90, true);
+  check(p.limit_fps == 24, "battery never raises a lower cap");
   if (passed) std::cout << "Frame-rate policy tests passed\n";
   return passed ? 0 : 1;
 }

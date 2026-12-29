@@ -207,6 +207,18 @@ int main() {
   bool passed = CheckCommon(performance) && CheckCommon(original_look) &&
                 CheckPlayerPreset(performance) && CheckPlayerPreset(original_look);
   {
+    const auto low = toml::parse_file((root / "config" / "pc_presets" / "low_power_720p.toml").string());
+    passed &= Check(low["output_resolution"].value_or(std::string{}) == "720p" &&
+                        low["window_mode"].value_or(std::string{}) == "windowed" &&
+                        low["resolution_scale"].value_or(0) == 1 &&
+                        low["swap_post_effect"].value_or(std::string{}) == "none" &&
+                        low["present"]["effect"].value_or(std::string{}) == "bilinear" &&
+                        low["display"]["frame_rate"].value_or(std::string{}) == "original" &&
+                        low["display"]["simulation_rate"].value_or(0) == 30 &&
+                        low["display"]["menu_frame_rate"].value_or(std::string{}) == "battery" &&
+                        low["graphics"]["msaa_mode"].value_or(std::string{}) == "4x" &&
+                        low["streamline"]["frame_generation"].value_or(1) == 0,
+                    "Low power must preserve native rendering, timing and safe AA");
     const toml::table performance_config = toml::parse_file(performance.string());
     passed &= Check(performance_config["swap_post_effect"].value_or(std::string{}) == "fxaa" &&
                         performance_config["display"]["frame_rate"].value_or(std::string{}) ==

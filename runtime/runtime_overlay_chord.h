@@ -1,7 +1,22 @@
 #pragma once
 
 #include <array>
+#include <atomic>
 #include <cstdint>
+
+// Keep a held Resume or Back button from activating the underlying menu.
+// A fresh press once released is always delivered, including between polls.
+struct RuntimeOverlayRelease {
+    std::atomic<uint16_t> held{};
+    uint16_t Filter(uint16_t buttons, bool open) {
+        if (open) {
+            held.store(buttons, std::memory_order_relaxed);
+            return 0;
+        }
+        if (!held.load(std::memory_order_relaxed)) return buttons;
+        return uint16_t(buttons & ~held.fetch_and(buttons, std::memory_order_relaxed));
+    }
+};
 
 // Back + Start together opens the in-game settings overlay (#7; the GPU
 // plugin polls XInput for the chord itself). The title must see neither

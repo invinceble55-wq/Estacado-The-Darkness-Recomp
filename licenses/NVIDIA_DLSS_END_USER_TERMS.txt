@@ -1,0 +1,43 @@
+NVIDIA DLSS COMPONENTS - END-USER TERMS
+
+This package contains NVIDIA DLSS software from the NVIDIA DLSS SDK
+(nvngx_dlss.dll, the NVIDIA NGX code built into rexgpu-xenos.dll and, when
+included, NVIDIA DLSS Frame Generation and Reflex components, together
+"the NVIDIA Components"), distributed under the NVIDIA RTX SDKs License
+(licenses/NVIDIA_DLSS_SDK_LICENSE.txt). By using the NVIDIA Components you
+agree to these terms:
+
+1. The NVIDIA Components are licensed, not sold, for use only as part of this
+   application and only on systems with NVIDIA GPUs. All rights not expressly
+   granted are reserved by NVIDIA Corporation and its licensors.
+
+2. You may not: (a) reverse engineer, decompile or disassemble the NVIDIA
+   Components, or attempt to derive their source code, except to the extent
+   applicable law expressly permits it despite this limitation; (b) modify or
+   create derivative works of the NVIDIA Components; (c) distribute, sell,
+   rent, sublicense or transfer the NVIDIA Components separately from this
+   application; (d) remove or alter any copyright, trademark or other
+   proprietary notice in the NVIDIA Components; (e) use the NVIDIA Components
+   in any manner that would cause them to become subject to an open-source
+   licence.
+
+3. The NVIDIA Components are provided "AS IS", without warranty of any kind.
+   To the maximum extent permitted by law, NVIDIA Corporation and its
+   licensors disclaim all warranties, express or implied, including
+   merchantability, fitness for a particular purpose and non-infringement,
+   and shall not be liable for any special, incidental, indirect or
+   consequential damages, or for any lost profits, data or use, arising out
+   of or related to the NVIDIA Components.
+
+4. You must comply with all applicable export laws and regulations when
+   using the NVIDIA Components.
+
+5. NVIDIA Corporation is an intended third-party beneficiary of these terms
+   and may enforce them.
+
+NVIDIA, the NVIDIA logo, GeForce, RTX and DLSS are trademarks and/or
+registered trademarks of NVIDIA Corporation in the U.S. and other countries.
+
+These terms concern only the NVIDIA Components. The rest of this package is
+covered by licenses/LICENSE.txt and licenses/THIRD_PARTY_NOTICES.md; nothing
+here limits your rights under the LGPL-licensed components listed there.

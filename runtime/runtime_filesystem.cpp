@@ -1,4 +1,5 @@
 #include "runtime_filesystem.h"
+#include "runtime_pc_options.h"
 #include "runtime_xbox_path_policy.h"
 
 #include <algorithm>
@@ -15,6 +16,10 @@
 struct GuestFileSystem::HostFile {
     void* handle = INVALID_HANDLE_VALUE;
     uint64_t size{};
+    pc_options::Bytes menu;
+    // The startup pack has recorded reads of the unextended menu. Make only
+    // that entry miss, allowing the title's normal loose-file fallback.
+    uint64_t menuCacheName = 0;
     HostFile() = default;
     HostFile(const HostFile&) = delete;
     HostFile& operator=(const HostFile&) = delete;
@@ -24,6 +29,20 @@ struct GuestFileSystem::HostFile {
     // Positional I/O (OVERLAPPED offset on a synchronous handle): safe from
     // several threads at once, no shared file pointer.
     bool ReadAt(uint64_t offset, uint8_t* destination, uint32_t count) const {
+        if (!menu.empty()) {
+            if (offset > menu.size() || count > menu.size() - offset) return false;
+            std::memcpy(destination, menu.data() + offset, count);
+            return true;
+        }
+        if (menuCacheName && menuCacheName >= offset && menuCacheName - offset < count) {
+            const auto index = size_t(menuCacheName - offset);
+            if (!ReadDisk(offset, destination, count)) return false;
+            destination[index] = '_';
+            return true;
+        }
+        return ReadDisk(offset, destination, count);
+    }
+    bool ReadDisk(uint64_t offset, uint8_t* destination, uint32_t count) const {
         while (count) {
             OVERLAPPED at{};
             at.Offset = DWORD(offset);
@@ -73,7 +92,8 @@ uint64_t ToFileTime(const FILETIME& time) {
     return (uint64_t(time.dwHighDateTime) << 32) | time.dwLowDateTime;
 }
 
-bool ReadHostAttributes(const std::filesystem::path& hostPath, GuestFileAttributes* attributes) {
+bool ReadHostAttributes(const std::filesystem::path& hostPath, GuestFileAttributes* attributes,
+                        pc_options::Bytes* menu = nullptr) {
     WIN32_FILE_ATTRIBUTE_DATA data{};
     if (!GetFileAttributesExW(hostPath.c_str(), GetFileExInfoStandard, &data)) return false;
     attributes->creationTime = ToFileTime(data.ftCreationTime);
@@ -81,6 +101,21 @@ bool ReadHostAttributes(const std::filesystem::path& hostPath, GuestFileAttribut
     attributes->lastWriteTime = ToFileTime(data.ftLastWriteTime);
     attributes->changeTime = attributes->lastWriteTime;
     attributes->endOfFile = (uint64_t(data.nFileSizeHigh) << 32) | data.nFileSizeLow;
+    // Attribute queries, directory enumeration and positional reads must agree.
+    if (attributes->endOfFile == pc_options::kSize &&
+        _wcsicmp(hostPath.filename().c_str(), L"CubeWnd.xcr") == 0 &&
+        _wcsicmp(hostPath.parent_path().filename().c_str(), L"Gui") == 0) {
+        std::ifstream input(hostPath, std::ios::binary);
+        pc_options::Bytes image(pc_options::kSize);
+        if (input.read(reinterpret_cast<char*>(image.data()), image.size()) &&
+            pc_options::Extend(image)) {
+            attributes->endOfFile = image.size();
+            if (menu) {
+                *menu = std::move(image);
+                std::fprintf(stderr, "RUNTIME_PC_OPTIONS native_row=1 bytes=%zu\n", menu->size());
+            }
+        }
+    }
     // Xenia's virtual-file contract supplies its allocation size here. The
     // extracted host directory exposes no Xbox allocation-unit metadata, so
     // retain the conservative, observable file length instead of inventing it.
@@ -787,18 +822,35 @@ GuestFileOpenResult GuestFileSystem::CreateOrOpenGameFile(
         return result;
     }
     file->size = uint64_t(hostSize.QuadPart);
+    if (!hostMounted && file->size == 1446896 &&
+        _wcsicmp(hostPath.filename().c_str(), L"GameContext_Create.xdf") == 0) {
+        constexpr char name[] = "gui\\cubewnd.xcr";
+        std::array<uint8_t, 1024> prefix{};
+        if (file->ReadDisk(0, prefix.data(), uint32_t(prefix.size())) &&
+            !std::memcmp(prefix.data(), "\x01\x01\x00\x00\xf0\x03\x00\x00", 8) &&
+            !std::memcmp(prefix.data() + 954, name, sizeof(name))) {
+            GuestFileAttributes loose{};
+            const auto menuPath = hostPath.parent_path().parent_path() / L"Gui" / L"CubeWnd.xcr";
+            pc_options::Bytes menu;
+            if (ReadHostAttributes(menuPath, &loose, &menu) && !menu.empty()) {
+                file->menuCacheName = 954;
+                std::fprintf(stderr, "RUNTIME_PC_OPTIONS loose_menu=1\n");
+            }
+        }
+    }
     if (file->size >= (16u << 20) && std::getenv("DARKNESS_LARGE_FILE_TRACE")) {
         std::fprintf(stderr, "REX_LARGE_FILE_OPEN path=%s size=%llu\n", guestPath.c_str(),
                      static_cast<unsigned long long>(file->size));
     }
     GuestFileAttributes attributes{};
-    if (!ReadHostAttributes(hostPath, &attributes)) {
+    if (!ReadHostAttributes(hostPath, &attributes, &file->menu)) {
         result.status = GuestFileOpenStatus::AccessDenied;
         return result;
     }
 
     std::lock_guard<std::mutex> lock(mutex_);
     const uint32_t handle = nextHandle_++;
+    if (!file->menu.empty()) file->size = file->menu.size();
     gameFileHandles_.emplace(handle, OpenFileData{std::move(file), attributes,
         guestPath, hostPath, synchronous, hostMounted && writeRequested,
         hostMounted && deleteRequested});

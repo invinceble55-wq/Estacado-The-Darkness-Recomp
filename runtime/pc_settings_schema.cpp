@@ -60,7 +60,8 @@ const std::vector<PcEditableSettingSpec>& PcEditableSettingsSchema() {
           {"120", L"120 per second"}}},
         {"display.menu_frame_rate", L"Performance / Frame Rate", L"Menu frame rate",
          PcSettingEditorKind::Choice, 0.0, 0.0, 0.0,
-         {{"reduced", L"Reduced (saves power)"}, {"full", L"Same as gameplay"}}},
+         {{"reduced", L"Reduced (saves power)"}, {"battery", L"Battery saver (30 FPS)"},
+          {"full", L"Same as gameplay"}}},
         {"resolution_scale", L"Graphics Quality", L"Internal scale",
          PcSettingEditorKind::IntegerChoice, 0.0, 7.0, 1.0,
          {{"0", L"Automatic"},
@@ -75,6 +76,9 @@ const std::vector<PcEditableSettingSpec>& PcEditableSettingsSchema() {
          PcSettingEditorKind::Choice, 0.0, 0.0, 0.0,
          {{"none", L"Off"}, {"fxaa", L"FXAA"},
           {"fxaa_extreme", L"FXAA Extreme"}, {"smaa", L"SMAA"}}},
+        {"graphics.ray_tracing", L"Graphics Quality", L"Ray tracing (screen-space AO)",
+         PcSettingEditorKind::Choice, 0.0, 0.0, 0.0,
+         {{"off", L"Off"}, {"low", L"Low (6 rays)"}, {"high", L"High (12 rays)"}}},
         // V504 (#16): the title's scene MSAA (runtime_msaa_mode_policy.h).
         {"graphics.msaa_mode", L"Graphics Quality", L"Multisampling (MSAA)",
          PcSettingEditorKind::Choice, 0.0, 0.0, 0.0,
@@ -283,9 +287,8 @@ const PcSettingPresentation& PcSettingPresentationFor(std::string_view key) {
           L"something in the story misbehaves, choose 30 and restart.",
           {}, {}, false, false}},
         {"display.menu_frame_rate",
-         {L"Menus, the title screen and loading run at up to about 60 FPS (48 on a 144 Hz "
-          L"monitor). The menu backdrop costs more graphics work per frame than gameplay, so "
-          L"this saves power, heat and fan noise.", {}, {}, false, true}},
+         {L"Reduced targets up to 60 FPS in menus and loading screens. Battery saver targets "
+          L"up to 30 FPS there. Gameplay keeps its own frame rate.", {}, {}, false, true}},
         {"resolution_scale",
          {L"Renders the 3D scene at a multiple of the console's 1280 x 720, then fits it to "
           L"your screen (2x on a 1080p screen is supersampling). Automatic times your graphics "
@@ -308,6 +311,11 @@ const PcSettingPresentation& PcSettingPresentationFor(std::string_view key) {
           {}, {}, false, true}},
         {"anisotropic_override",
          {L"Keeps textures sharp at glancing angles. 16x is recommended.",
+          {}, {}, false, false}},
+        {"graphics.ray_tracing",
+         {L"Traces short rays against visible scene depth to shade corners and contact areas. "
+          L"Off-screen objects cannot cast shadows. This effect uses compute shaders, without "
+          L"hardware DXR. Higher settings cost more GPU time. Applies at the next start.",
           {}, {}, false, false}},
         {"graphics.msaa_mode",
          {L"The game's own edge smoothing of the 3D scene. The console dropped from 4x to 2x "
