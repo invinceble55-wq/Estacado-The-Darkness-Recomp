@@ -49,6 +49,24 @@ A Steam Deck preset is included. If you copy the folder to a Deck, see
   Deck) and in an overlay over the running game (F1), in English or Russian.
 - **Achievements** with an in-game notification, saved where achievement
   trackers find them; the launcher tells you when a new version is out.
+- **Home** uses the original title, portrait and menu music from your own
+  game folder. Use **Music** and the volume slider to control playback.
+  The launcher falls back to an illustrated skyline when the video decoder
+  or game files are unavailable. **Gallery** shows your Photo Mode and
+  F12 screenshots.
+- **Profiles & saves** gives you three custom profiles, a 30 FPS Steam Deck
+  battery preset and a way to reload settings from the last clean exit.
+  The game backs up existing saves at startup and keeps the latest five
+  snapshots. Restoring a snapshot also saves the progress it replaces.
+- In **Display**, choose larger dialogue subtitles, a dark background or
+  **Skip startup logos**. Enable subtitles in the game for the text options.
+  **Controls > Button prompts** now includes PlayStation symbols.
+- Press **F3** to see performance stats, including GPU load and graphics
+  memory where the driver provides them.
+- For sharper surfaces without installing a pack, choose **Graphics Quality >
+  Automatic HD textures > 2x** in the launcher and press **Play**. The game
+  builds eligible textures locally while you play. **4x** uses more memory.
+  The default is **Off**. Restart the game after changing the setting.
 - **Motion blur on/off** and support for **HD texture packs**: folder-based
   replacements made by players. No pack is included or provided (the game's
   textures belong to its publisher); [docs/HD_TEXTURE_PACKS.md](docs/HD_TEXTURE_PACKS.md)
@@ -310,9 +328,9 @@ recompiles your own `default.xex`, builds the runtime and packages it.
   them.
 - **Non-commercial.** This project is free. It sells nothing and accepts no
   donations or sponsorships.
-- **No official artwork.** The repository and the releases contain no logos,
-  box art or marketing art of the game; titles are plain text and the
-  screenshots are our own.
+- **Local game media.** The launcher displays the title and portrait and
+  plays menu music from each player's own game files. The artwork, movies
+  and audio are excluded from the download.
 - **Licences.** Our source code is released under the MIT licence
   ([LICENSE](LICENSE)). The licence covers the source code of this
   repository only: it does not cover the game *The Darkness* or anything

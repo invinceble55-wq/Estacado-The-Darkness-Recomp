@@ -76,6 +76,17 @@ const std::vector<PcEditableSettingSpec>& PcEditableSettingsSchema() {
          PcSettingEditorKind::Choice, 0.0, 0.0, 0.0,
          {{"none", L"Off"}, {"fxaa", L"FXAA"},
           {"fxaa_extreme", L"FXAA Extreme"}, {"smaa", L"SMAA"}}},
+        {"graphics.subtitle_size", L"Display", L"Subtitle size",
+         PcSettingEditorKind::Choice, 0.0, 0.0, 0.0,
+         {{"original", L"Original"}, {"large", L"Large"}, {"larger", L"Extra large"}}},
+        {"graphics.subtitle_background", L"Display", L"Subtitle background",
+         PcSettingEditorKind::Choice, 0.0, 0.0, 0.0,
+         {{"off", L"Off"}, {"soft", L"40%"}, {"dark", L"75%"}}},
+        {"display.skip_logos", L"Display", L"Skip startup logos",
+         PcSettingEditorKind::Boolean, 0.0, 1.0, 1.0, {}},
+        {"graphics.auto_hd", L"Graphics Quality", L"Automatic HD textures",
+         PcSettingEditorKind::Choice, 0.0, 0.0, 0.0,
+         {{"off", L"Off"}, {"2x", L"2x (recommended)"}, {"4x", L"4x (more detail)"}}},
         {"graphics.ray_tracing", L"Graphics Quality", L"Ray tracing (screen-space AO)",
          PcSettingEditorKind::Choice, 0.0, 0.0, 0.0,
          {{"off", L"Off"}, {"low", L"Low (6 rays)"}, {"high", L"High (12 rays)"}}},
@@ -190,7 +201,7 @@ const std::vector<PcEditableSettingSpec>& PcEditableSettingsSchema() {
         {"input.button_prompts", L"Controls", L"Button prompts",
          PcSettingEditorKind::Choice, 0.0, 0.0, 0.0,
          {{"auto", L"Automatic"}, {"xbox", L"Xbox buttons"},
-          {"keyboard", L"Keyboard keys"}}},
+          {"keyboard", L"Keyboard keys"}, {"playstation", L"PlayStation buttons"}}},
         // Keyboard/mouse bindings of the controller the game sees (its
         // prompts show Xbox buttons). Values: rex::ui::settings binding names.
         {"input.bind.lstick_up", L"Key bindings", L"Move forward (left stick up)",
@@ -369,6 +380,18 @@ const PcSettingPresentation& PcSettingPresentationFor(std::string_view key) {
           L"and only removes jagged edges and shimmering (NVIDIA DLAA with DLSS). Used only with "
           L"a temporal upscaler. Applies at the next start.",
           {}, {}, false, false}},
+        {"graphics.subtitle_size",
+         {L"Enlarge dialogue when subtitles are enabled in the game. Restart to apply.",
+          {}, {}, false, false}},
+        {"graphics.subtitle_background",
+         {L"Place a dark panel behind dialogue subtitles. Restart to apply.",
+          {}, {}, false, false}},
+        {"display.skip_logos",
+         {L"Advance skippable logos at startup. Stops at the title screen.",
+          {}, {}, false, false}},
+        {"graphics.auto_hd",
+         {L"Builds sharper close-up textures from your own game as you play. No downloads or texture pack needed. Start with 2x. 4x uses more video memory and falls back to 2x for large textures. Installed packs take priority. Restart to apply.",
+          {}, {}, false, false}},
         {"graphics.hd_textures",
          {L"Shows an installed HD texture pack instead of the game's own textures. Packs are "
           L"made by players and don't come with the game. The whole pack loads in the "
@@ -428,7 +451,7 @@ const PcSettingPresentation& PcSettingPresentationFor(std::string_view key) {
         {"input.button_prompts",
          {L"The buttons the game's prompts show. Automatic shows the keys you bound while you "
           L"play with keyboard and mouse, and Xbox buttons again as soon as you use a "
-          L"controller.",
+          L"controller. Choose PlayStation for Cross, Circle, Square and Triangle.",
           {}, {}, false, true}},
         {"audio.surround",
          {L"Send six channels to your playback device. Configure 5.1 speakers in your system "

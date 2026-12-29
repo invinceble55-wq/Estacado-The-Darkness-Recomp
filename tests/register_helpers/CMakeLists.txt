@@ -933,6 +933,11 @@ add_test(NAME pc_config_contract COMMAND pc_config_contract_test)
 
 set(DARKNESS_TEST_REXGLUE "${CMAKE_CURRENT_LIST_DIR}/../../external/ReXGlue")
 set(DARKNESS_TEST_IMGUI "${DARKNESS_TEST_REXGLUE}/thirdparty/imgui")
+add_executable(auto_hd_test auto_hd_test.cpp)
+target_include_directories(auto_hd_test PRIVATE "${DARKNESS_TEST_REXGLUE}/include")
+target_compile_options(auto_hd_test PRIVATE /EHsc)
+add_test(NAME auto_hd COMMAND auto_hd_test)
+
 add_executable(settings_ui_schema_test settings_ui_schema_test.cpp
     "${CMAKE_CURRENT_LIST_DIR}/../../runtime/pc_settings_schema.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/../../runtime/pc_settings_ui.cpp"

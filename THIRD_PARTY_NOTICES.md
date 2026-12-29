@@ -13,7 +13,7 @@ component's source.
 | Parts of this project's runtime (kernel and file-system contracts) modelled on Xenia | BSD-3-Clause (Xenia notice kept) | `runtime/` | `TheDarkness.exe` |
 | XenonRecomp / XenonUtils (hedge-dev and contributors) | MIT | `external/XenonRecomp` (fork) | `TheDarkness.exe` (XEX loader); the recompiler at build time |
 | libmspack (Stuart Caie) - LZX decoder | LGPL-2.1 | ReXGlue and XenonRecomp `thirdparty/libmspack` | `rexruntime.dll`; `mspack_lzx.dll` (a separate library the game executable loads, replaceable with your own build) |
-| FFmpeg (libavcodec, libavutil subset) | LGPL-2.1-or-later | ReXGlue `thirdparty/FFmpeg` | `rexruntime.dll` |
+| FFmpeg (libavcodec, libavutil subset) | LGPL-2.1-or-later | ReXGlue `thirdparty/FFmpeg` | `rexruntime.dll`, `TheDarknessSettings.exe` |
 | SDL 3 | zlib | ReXGlue `thirdparty/sdl3` | `rexruntime.dll`, `TheDarknessSettings.exe` |
 | Dear ImGui (including the ProggyClean/ProggyTiny font data) | MIT | ReXGlue `thirdparty/imgui` | `rexruntime.dll`, `TheDarknessSettings.exe` |
 | toml++ | MIT | `thirdparty/tomlplusplus` | all executables |

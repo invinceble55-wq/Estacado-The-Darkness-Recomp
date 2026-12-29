@@ -1,4 +1,5 @@
 #include "runtime_input.h"
+#include "runtime_player_options.h"
 #include "runtime_input_capabilities_cache.h"
 #include "runtime_input_empty_slot_gate.h"
 #include "runtime_input_slot_routing.h"
@@ -674,6 +675,10 @@ uint32_t QueryGuestInputState(uint8_t* base, uint32_t userIndex,
         guest.packetNumber = packet;
     } else {
         guest.buttons = release.Filter(guest.buttons, false);
+    }
+    if (actualUserIndex==0 && player_options::logo_screen.load(std::memory_order_relaxed) &&
+        !RuntimeGraphicsSettingsOverlayOpen() && nowMs%450 < 130) {
+        guest.buttons |= XINPUT_GAMEPAD_A;
     }
     if (mergedSlot) guest = mergedSlot->packets.Publish(guest);
     StoreGuestInputState(base, output, guest);

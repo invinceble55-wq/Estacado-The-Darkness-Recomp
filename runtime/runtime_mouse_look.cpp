@@ -21,6 +21,7 @@
 // then stops translating mouse motion to the right stick). The environment
 // variable DARKNESS_NATIVE_MOUSE_LOOK=0 disables the hook for comparisons.
 #include "runtime_mouse_look.h"
+#include "runtime_player_options.h"
 #include "runtime_button_prompts.h"
 
 #include "ppc_recomp_shared.h"
@@ -315,6 +316,7 @@ void UpdateMenuState(uint8_t* base) {
     // the class (vtable) of the window's active screen object; measured
     // automatic settings time the main menu's 3D backdrop (V338).
     const uint32_t screenClass = modal ? ReadGuestU32(base, gate.modal) : 0;
+    player_options::LogoScreen(screenClass);
     RuntimeGpuCalibrationOnGuestFrame(!clientRunning && modal, screenClass);
     if (menu == lastMenu && gate.window == lastGate.window && gate.modal == lastGate.modal) {
         return;

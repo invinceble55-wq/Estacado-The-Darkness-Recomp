@@ -1,5 +1,8 @@
 #include "runtime_harness.h"
 #include "runtime_audio.h"
+#include "runtime_player_options.h"
+#include "player_library.h"
+#include <toml++/toml.hpp>
 #include "runtime_diagnostics.h"
 #include "runtime_filesystem.h"
 #include "runtime_fatal.h"
@@ -475,6 +478,7 @@ int main(int argc, char** argv) {
     // settings actions the launcher runs without a window (inspect, install,
     // validate) return their error as text: a dialog there would wait unseen
     // behind the launcher, which waits for the action.
+    player_library::Session session;
     bool gameStart = false;
     try {
         // Diagnostic-only and immutable for this process. Configure before any
@@ -717,6 +721,9 @@ int main(int argc, char** argv) {
                 "another " DARKNESS_PRODUCT_NAME " title instance is already running");
         }
         std::cout << "RUNTIME_INSTANCE_LOCK acquired=1 title=0x545407EE\n";
+        if (gameStart && !launchOptions.userDataRootExplicit)
+            session.Start(launchOptions.userDataRoot, userData.configPath,
+                          !launchOptions.pcConfigExplicit && startupPcConfig.present());
         ConfigureGuestPortableContentDeviceRoot(
             launchOptions.userDataRoot / L"content");
         const auto startupExampleConfig = RuntimePcConfigSnapshot::Capture(
@@ -888,6 +895,14 @@ int main(int argc, char** argv) {
                       << kTitleScaleThreshold << " native_grid_rules="
                       << 1 + std::count(kTitleNativeGridRules.begin(), kTitleNativeGridRules.end(), ';')
                       << " native_resolve_region_tracking=1\n";
+        }
+        if (!startupPcConfig.contents().empty()) {
+            auto prefs=toml::parse(startupPcConfig.contents());
+            auto size=prefs["graphics"]["subtitle_size"].value_or(std::string{});
+            auto bg=prefs["graphics"]["subtitle_background"].value_or(std::string{});
+            player_options::text_percent=size=="large"?125:size=="larger"?150:100;
+            player_options::caption_alpha=bg=="soft"?102:bg=="dark"?191:0;
+            player_options::skip_logos=prefs["display"]["skip_logos"].value_or(false);
         }
         ConfigureRuntimeGraphicsScreenshotRoot(
             launchOptions.userDataRoot / L"screenshots");
@@ -1216,6 +1231,7 @@ int main(int argc, char** argv) {
             ShutdownRuntimeGraphics();
             std::cerr << "RUNTIME_GRAPHICS_SHUTDOWN_COMPLETE\n";
             WriteRuntimeFunctionCoverage();
+            session.Finish();
             std::cout << "XEX_ENTRY_RETURN lr=0x" << std::hex << context.lr << std::dec << '\n';
             return 0;
         }
@@ -1250,6 +1266,7 @@ int main(int argc, char** argv) {
         }
         WriteRuntimeFunctionCoverage();
         std::cerr << "RUNTIME_BLOCKER " << blocker << '\n';
+        if (!fatal) session.Finish();
         return fatal ? 1 : 0;
     }
 }

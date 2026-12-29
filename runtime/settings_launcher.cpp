@@ -17,6 +17,7 @@
 #include <objbase.h>
 #include <shobjidl.h>
 #include <SDL3/SDL_init.h>
+#include <SDL3/SDL_surface.h>
 #include <SDL3/SDL_video.h>
 
 #include <toml++/toml.hpp>
@@ -38,6 +39,9 @@
 #include "runtime_single_instance.h"
 #include "runtime_update_check.h"
 #include "runtime_update_install.h"
+#include "launcher_music.h"
+#include "launcher_art.h"
+#include "player_library.h"
 #include "ui_language.h"
 
 #include <rex/ui/rtl_text.h>
@@ -164,6 +168,14 @@ struct Launcher {
     std::chrono::steady_clock::time_point splashStart = std::chrono::steady_clock::now();
     bool splashDone = false;
     std::string packageVersion;
+    int page=0, selectedPhoto=-1, photoIndex=0;
+    bool playMusic=true;
+    float musicLevel=0.23f, photoAspect=1;
+    LauncherMusic music;
+    LauncherArt art;
+    std::filesystem::path restore;
+    std::vector<std::filesystem::path> photos;
+    ID3D11ShaderResourceView* image=nullptr;
     // #24: the newest public release, checked in the background at start
     // (About turns it off; launcher_prefs.toml in the saves folder).
     struct UpdateCheck {
@@ -1154,33 +1166,27 @@ void UpdateDetections(Launcher& app) {
 
 void SaveLauncherPrefs(const Launcher& app);
 
+#include "launcher_hub.inl"
+
 void DrawHeader(Launcher& app) {
-    // The product's own name as plain text (no game logo), then what it runs.
-    const std::string subtitle = Shown(app, Tr(app, "The Darkness (Xbox 360)  |  Settings"));
-    const char* title = DARKNESS_PRODUCT_NAME;
-    const float title_size = ImGui::GetStyle().FontSizeBase * 1.9f;
     const ImVec2 top = ImGui::GetCursorPos();
-    if (app.arabic) {
-        // Mirrored: the title on the right, the subtitle to its left.
-        if (app.titleFont) ImGui::PushFont(app.titleFont, title_size);
-        const float title_width = TextWidth(title);
-        if (app.titleFont) ImGui::PopFont();
-        AlignRight(title_width + ImGui::GetStyle().ItemSpacing.x + TextWidth(subtitle));
-        const float y = ImGui::GetCursorPosY();
-        ImGui::SetCursorPosY(y + ImGui::GetFontSize() * 0.55f);
-        ImGui::TextDisabled("%s", subtitle.c_str());
-        ImGui::SameLine();
-        ImGui::SetCursorPosY(y);
-        if (app.titleFont) ImGui::PushFont(app.titleFont, title_size);
-        ImGui::TextUnformatted(title);
-        if (app.titleFont) ImGui::PopFont();
-    } else {
-        if (app.titleFont) ImGui::PushFont(app.titleFont, title_size);
-        ImGui::TextUnformatted(title);
-        if (app.titleFont) ImGui::PopFont();
-        ImGui::SameLine();
-        ImGui::SetCursorPosY(ImGui::GetCursorPosY() + ImGui::GetFontSize() * 0.55f);
-        ImGui::TextDisabled("%s", subtitle.c_str());
+    float u=ImGui::GetFontSize();
+    auto anchor=ImGui::GetCursorScreenPos();
+    auto dot=[&](float x,float y){return ImVec2(anchor.x+x*u,anchor.y+y*u);};
+    auto ink=ImGui::GetWindowDrawList();
+    for(int i=0;i<3;++i) {
+        float y=.17f+i*.49f;
+        ink->AddQuadFilled(dot(.34f-i*.11f,y),dot(1.98f-i*.25f,y),
+                           dot(1.59f-i*.25f,y+.32f),dot(.24f-i*.11f,y+.32f),
+                           IM_COL32(178,34,58,255));
+    }
+    ImGui::Dummy(ImVec2(u*2,u*1.85f));
+    ImGui::SameLine();
+    if(app.titleFont) ImGui::PushFont(app.titleFont,ImGui::GetStyle().FontSizeBase*1.4f);
+    ImGui::TextUnformatted("ESTACADO");
+    if(app.titleFont) ImGui::PopFont();
+    if (!app.packageVersion.empty() && ImGui::GetWindowWidth()>u*58.f) {
+        ImGui::SameLine(); ImGui::TextDisabled("%s",app.packageVersion.c_str());
     }
     // About at the far end of the title line.
     {
@@ -1268,6 +1274,31 @@ void DrawHeader(Launcher& app) {
     }
 
     ImGui::Spacing();
+    const char* pages[] = {"Home","Settings","Gallery","Profiles & saves"};
+    for(int page=0;page<4;++page) {
+        if(page) ImGui::SameLine();
+        const bool active=app.page==page;
+        ImGui::PushStyleColor(ImGuiCol_Button,active?IM_COL32(39,65,85,255):IM_COL32(26,26,30,255));
+        if(ImGui::Button(pages[page],ImVec2(0,ImGui::GetFrameHeight()*1.12f))) SelectPage(app,page);
+        if(active) {
+            auto end=ImGui::GetItemRectMax();
+            ink->AddLine(ImVec2(ImGui::GetItemRectMin().x,end.y),end,IM_COL32(151,197,218,255),2.f);
+        }
+        ImGui::PopStyleColor();
+    }
+    if(ImGui::GetContentRegionAvail().x>u*38.f) ImGui::SameLine(ImGui::GetContentRegionMax().x-u*14.2f);
+    if(ImGui::Checkbox("Music",&app.playMusic)) {
+        app.music.unavailable=false;
+        SaveLauncherPrefs(app);
+    }
+    ImGui::SameLine(); ImGui::SetNextItemWidth(u*8);
+    int volume=int(app.musicLevel*100.f+.5f);
+    if (ImGui::SliderInt("##volume",&volume,0,100,"%d%%")) app.musicLevel=volume*.01f;
+    if(ImGui::IsItemDeactivatedAfterEdit()) SaveLauncherPrefs(app);
+    if(ImGui::IsItemHovered()) ImGui::SetTooltip("%s",app.music.unavailable ?
+        "Menu audio unavailable. Check the extracted game folder." : "Launcher music volume");
+    ImGui::Spacing();
+    if(app.page!=1) return;
     // Any edit after a preset turns the header into Custom.
     const std::string preview = Shown(
         app, app.presetCombo >= 0 && !app.presetEdited
@@ -1480,6 +1511,8 @@ std::filesystem::path LauncherPrefsPath(const Launcher& app) {
 void LoadLauncherPrefs(Launcher& app) {
     try {
         const toml::table prefs = toml::parse_file(LauncherPrefsPath(app).u8string());
+        app.playMusic = prefs["launcher_music"].value_or(true);
+        app.musicLevel = std::clamp(prefs["launcher_volume"].value_or(0.23f),0.f,1.f);
         app.checkForUpdates = prefs["check_for_updates"].value_or(true);
         app.uiLanguageChoice = prefs["interface_language"].value_or(std::string("auto"));
     } catch (...) {
@@ -1488,6 +1521,8 @@ void LoadLauncherPrefs(Launcher& app) {
 
 void SaveLauncherPrefs(const Launcher& app) {
     toml::table prefs;
+    prefs.insert("launcher_music",app.playMusic);
+    prefs.insert("launcher_volume",app.musicLevel);
     prefs.insert("check_for_updates", app.checkForUpdates);
     prefs.insert("interface_language", app.uiLanguageChoice);
     std::error_code ignore;
@@ -1605,9 +1640,10 @@ void DrawSplash(Launcher& app) {
         return;
     }
     const ImGuiViewport* viewport = ImGui::GetMainViewport();
-    ImGui::SetNextWindowPos(viewport->GetCenter(), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
+    ImGui::SetNextWindowPos(ImVec2(viewport->Pos.x+viewport->Size.x-ImGui::GetFontSize(),
+                                     viewport->Pos.y+viewport->Size.y-ImGui::GetFontSize()*3.5f),
+                            ImGuiCond_Always, ImVec2(1.f,1.f));
     ImGui::SetNextWindowSize(ImVec2(ImGui::GetFontSize() * 30.0f, 0.0f));
-    ImGui::SetNextWindowFocus();
     if (ImGui::Begin("##splash", nullptr,
                      ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize |
                          ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoMove)) {
@@ -1815,6 +1851,7 @@ bool DrawUpdate(Launcher& app) {
 }
 
 void DrawFrame(Launcher& app) {
+    if (app.install) app.music.Stop();
     if (DrawUpdate(app)) return;
     const ImGuiViewport* viewport = ImGui::GetMainViewport();
     ImGui::SetNextWindowPos(viewport->WorkPos);
@@ -1843,11 +1880,16 @@ void DrawFrame(Launcher& app) {
     UpdateDetections(app);
     PollGameSetup(app);
     PollLanguagePack(app);
+    app.music.Update(app.gameFolder,app.playMusic && app.gameStatus==setup::GameStatus::kOk &&
+                     !std::getenv("DARKNESS_LAUNCHER_SCREENSHOT"),app.musicLevel);
     DrawHeader(app);
     const float footer = ImGui::GetFrameHeightWithSpacing() + ImGui::GetStyle().ItemSpacing.y * 2.0f;
     ImGui::BeginChild("##panel", ImVec2(0.0f, -footer), ImGuiChildFlags_None);
     ui::DetectUpscalers(app.model, app.upscalers);
-    if (app.gameStatus != setup::GameStatus::kOk) {
+    if(app.page==0) DrawHome(app);
+    else if(app.page==2) DrawGallery(app);
+    else if(app.page==3) DrawLibrary(app);
+    else if (app.gameStatus != setup::GameStatus::kOk) {
         DrawGameSetup(app);
     } else {
         DrawUserDataBar(app);
@@ -1859,7 +1901,12 @@ void DrawFrame(Launcher& app) {
         }
     }
     ImGui::EndChild();
-    DrawFooter(app);
+    if(app.page==0) {
+        ImGui::TextDisabled("%s",app.status.empty()?"F6   Photo Mode      /      F3   Performance monitor":app.status.c_str());
+        ImGui::SameLine(ImGui::GetContentRegionMax().x-9.f*ImGui::GetFontSize());
+        if(ImGui::Button("Safe mode") && app.gameStatus==setup::GameStatus::kOk && Launch(app,true))
+            PostQuitMessage(0);
+    } else DrawFooter(app);
     DrawModal(app);
     DrawAbout(app);
     ImGui::End();
@@ -2007,6 +2054,14 @@ LRESULT CALLBACK WindowProcedure(HWND window, UINT message, WPARAM wParam, LPARA
 
 void ApplyScale(Launcher& app) {
     ui::ApplyStyle(g_dpiScale);
+    auto& style=ImGui::GetStyle();
+    style.WindowPadding=ImVec2(18*g_dpiScale,15*g_dpiScale);
+    style.FrameRounding=3*g_dpiScale;
+    style.Colors[ImGuiCol_WindowBg]=ImVec4(.025f,.042f,.068f,1);
+    style.Colors[ImGuiCol_Button]=ImVec4(.094f,.134f,.17f,1);
+    style.Colors[ImGuiCol_ButtonHovered]=ImVec4(.145f,.285f,.368f,1);
+    style.Colors[ImGuiCol_CheckMark]=ImVec4(.66f,.84f,.91f,1);
+    style.Colors[ImGuiCol_SliderGrab]=ImVec4(.36f,.61f,.73f,1);
     ImGui::GetStyle().FontScaleDpi = g_dpiScale;
     (void)app;
 }
@@ -2174,6 +2229,11 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR args, int showCommand) 
     DetectTexturePacks(app);
     Reload(app);
     CheckGame(app);
+    if (std::getenv("DARKNESS_TEST_LAUNCHER_SECTION") || std::getenv("DARKNESS_LAUNCHER_DEBUG")) app.page=1;
+    else if(const char* page=std::getenv("DARKNESS_TEST_LAUNCHER_PAGE"))
+        SelectPage(app,std::clamp(std::atoi(page),0,3));
+    else if (!gameRunning && std::filesystem::is_regular_file(app.userData.root/L"session-start.toml",fileError))
+        app.page=3;
     app.packageVersion = ReadPackageVersion(app.directory);
     StartUpdateCheck(app);
     app.upscalers = ui::ScanUpscalerRuntimes(app.directory);
@@ -2285,7 +2345,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR args, int showCommand) 
         // window after a few frames (layout settled) and exits.
         if (const char* shot = std::getenv("DARKNESS_LAUNCHER_SCREENSHOT")) {
             static int frames = 0;
-            if (++frames == 20) {
+            if (++frames >= 20 && (app.splashDone || std::getenv("DARKNESS_TEST_SPLASH"))) {
                 SaveBackBuffer(std::filesystem::path(Utf8ToWide(shot)));
                 running = false;
             }
@@ -2293,6 +2353,8 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR args, int showCommand) 
         g_swapChain->Present(1, 0);
     }
 
+    SelectPage(app,0);
+    app.music.Stop();
     app.install.reset();  // cancel downloads or wait for the transaction to finish
     StopGameSetup(app);
     ImGui_ImplDX11_Shutdown();

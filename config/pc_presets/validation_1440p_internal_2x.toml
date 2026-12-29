@@ -28,6 +28,9 @@ reflections = "off"
 path_tracing = "off"
 motion_blur = false
 motion_blur_off_shader_pack = ""
+subtitle_size = "original"
+subtitle_background = "off"
+auto_hd = "off"
 hd_textures = false
 temporal_aa = "off"
 upscaler = "off"
@@ -43,6 +46,7 @@ safe_area_x = 100
 safe_area_y = 100
 
 [display]
+skip_logos = false
 # This requests VRR eligibility; actual monitor engagement requires validation.
 # Unsupported tearing falls back to synchronized VSync.
 present_mode = "vrr"

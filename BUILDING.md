@@ -79,7 +79,10 @@ builds you share.
 For the 0.11.0 Windows player, extract the production Streamline 2.14.1
 SDK to `build/deps/Streamline_2.14.1` with its `include` and `bin/x64`
 directories intact. Review the SDK terms first. Use
-`scripts/build-rexglue.ps1 -Player -FrameGeneration` and pass
+`scripts/build-rexglue.ps1 -Player -FrameGeneration`, then reconfigure
+and rebuild the runtime in Release mode. This lets the settings launcher
+link the player FFmpeg libraries with repository-relative diagnostic paths.
+Pass
 `-Player -FrameGeneration -Sdk dlss,fsr,xess` when packaging.
 Without the production runtime files the frame generation selector
 is unavailable. The game defaults to standard rendering.

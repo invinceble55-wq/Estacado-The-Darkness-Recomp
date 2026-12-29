@@ -88,7 +88,7 @@ add_executable(TheDarknessSettings WIN32
     "${DARKNESS_IMGUI_DIR}/backends/imgui_impl_win32.cpp"
     "${DARKNESS_IMGUI_DIR}/backends/imgui_impl_dx11.cpp")
 target_include_directories(TheDarknessSettings PRIVATE
-    "${DARKNESS_REXGLUE_DIR}/thirdparty" "${DARKNESS_REXGLUE_DIR}/thirdparty/tomlplusplus"
+    "${DARKNESS_REXGLUE_DIR}/thirdparty" "${DARKNESS_REXGLUE_DIR}/thirdparty/tomlplusplus" "${DARKNESS_REXGLUE_DIR}/thirdparty/FFmpeg"
     "${CMAKE_CURRENT_LIST_DIR}" "${DARKNESS_REXGLUE_DIR}/include"
     "${DARKNESS_IMGUI_DIR}" "${DARKNESS_IMGUI_DIR}/backends")
 target_compile_options(TheDarknessSettings PRIVATE /EHsc)
@@ -174,8 +174,16 @@ set(RUNTIME_REXRUNTIME "${CMAKE_CURRENT_BINARY_DIR}/rexruntime.dll")
 target_include_directories(TheDarknessSettings PRIVATE
     "${CMAKE_CURRENT_LIST_DIR}/../external/ReXGlue/thirdparty/sdl3/include")
 set_property(TARGET TheDarknessSettings PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>DLL")
+# The player libraries use repository-relative FFmpeg diagnostics. Personal
+# builds without the separate player tree use the ordinary ReXGlue output.
+set(LAUNCHER_FFMPEG "${REXGLUE_OUTPUT_DIR}")
+set(PLAYER_FFMPEG "${CMAKE_CURRENT_LIST_DIR}/../external/ReXGlue/out/win-amd64-player/Release")
+if(EXISTS "${PLAYER_FFMPEG}/libavcodec.lib" AND EXISTS "${PLAYER_FFMPEG}/libavutil.lib")
+    set(LAUNCHER_FFMPEG "$<IF:$<CONFIG:Release>,${PLAYER_FFMPEG},${REXGLUE_OUTPUT_DIR}>")
+endif()
 target_link_libraries(TheDarknessSettings PRIVATE
     "${REXGLUE_OUTPUT_DIR}/SDL3-static.lib"
+    "${LAUNCHER_FFMPEG}/libavcodec.lib" "${LAUNCHER_FFMPEG}/libavutil.lib"
     kernel32 user32 gdi32 winmm imm32 ole32 oleaut32 version uuid advapi32 setupapi hid)
 set(RUNTIME_REXGPU "${CMAKE_CURRENT_BINARY_DIR}/rexgpu-xenos.dll")
 set(RUNTIME_PC_CONFIG_EXAMPLE

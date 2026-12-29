@@ -4,7 +4,35 @@ HD texture packs replace the game's textures with higher-resolution versions.
 Packs are made by players; none ship with this port (the game's
 textures belong to its publisher).
 
-## For players
+## Automatic HD textures
+
+For a quick start, open **Graphics Quality > Automatic HD textures** in
+the launcher, choose **2x (recommended)** and press **Play**. You can also
+change it under **Options > PC Settings** in the game. Restart the game
+after changing it. Set it to **Off** to return to the original textures.
+
+You do not need a pack, a separate AI download or an internet connection.
+A small neural network trained on synthetic patterns runs locally. It
+enhances eligible surfaces in the background as the game loads them.
+Original textures stay visible until the replacements are ready. The
+results stay in memory for the session. Your game files stay untouched.
+
+- Start with **2x**. Try **4x** for extra close-up detail if you have spare
+  graphics memory. Textures wider or taller than 512 pixels use at most
+  2x. No generated texture exceeds 2048 pixels on either side.
+- The effect is most visible up close. Distant surfaces still use the
+  original mip levels. This works on opaque BC1 textures with mipmaps.
+  Other formats, transparent cutouts, movies and render targets are
+  skipped. Compression can make fine edges look uneven.
+- The game reserves space for generated textures as needed, up to an
+  estimated eighth of the graphics memory budget or 1 GiB, whichever
+  is smaller. Temporary working memory is separate. If space runs low,
+  additional surfaces keep their original textures.
+- **HD texture packs** is a separate switch for player-made replacements.
+  It stays greyed out without a pack. You can use both settings together.
+  Enabled packs and language replacements take priority.
+
+## Installing a player-made pack
 
 1. Put the pack in the `texture_packs` folder in the game folder (next to
    `TheDarkness.exe`). Create the folder if it's missing. Each pack can stay in

@@ -116,12 +116,13 @@ int main() {
                         L"C:\\Game\\TheDarkness.exe --edit-config --set-config audio.master_volume=0.5 --overwrite-config",
                     "current-settings edit must not reload a packaged preset");
     passed &= Check(kPcEditableSettingsSchemaVersion == 1 &&
-                        schema.size() == 66 && FindPcEditableSetting("graphics.ray_tracing") &&
+                        schema.size() == 70 && FindPcEditableSetting("graphics.ray_tracing") &&
                         FindPcEditableSetting("audio.surround") &&
                         FindPcEditableSetting("graphics.msaa_mode") &&
                         FindPcEditableSetting("graphics.glow_reconstruction") &&
                         FindPcEditableSetting("input.button_prompts") &&
                         FindPcEditableSetting("display.widescreen") &&
+                        FindPcEditableSetting("graphics.auto_hd") &&
                         FindPcEditableSetting("graphics.hd_textures") &&
                         FindPcEditableSetting("graphics.temporal_aa") &&
                         FindPcEditableSetting("display.menu_frame_rate") &&

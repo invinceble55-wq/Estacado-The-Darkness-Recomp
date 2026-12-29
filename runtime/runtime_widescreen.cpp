@@ -134,3 +134,85 @@ PPC_FUNC(sub_8223E268) {
     }
     __imp__sub_8223E268(ctx, base);
 }
+
+// The game draws a shadow and a foreground for each dialogue line.
+// Scope adjustments to the paired subtitle call sites, never general UI text.
+#include "runtime_player_options.h"
+extern "C" PPC_FUNC(__imp__sub_821FB000);
+extern "C" PPC_FUNC(__imp__sub_8234C7E0);
+extern "C" PPC_FUNC(__imp__sub_82347838);
+
+PPC_FUNC(sub_821FB000) {
+    if ((ctx.lr == 0x8230D714 || ctx.lr == 0x8235F138 || ctx.lr == 0x8230DF18 || ctx.lr == 0x823A12C4) &&
+        (ctx.r5.u32 == 14 || ctx.r5.u32 == 24)) {
+        ctx.r5.u64 = (ctx.r5.u32 * player_options::text_percent + 50) / 100;
+    }
+    __imp__sub_821FB000(ctx,base);
+}
+PPC_FUNC(sub_8234C7E0) {
+    const bool dialogue=ctx.lr==0x8230D96C && ctx.r9.u32==24576 && PPC_LOAD_U32(ctx.r1.u32+100)==490;
+    const bool first=ctx.lr==0x8235F24C || ctx.lr==0x8230E32C ||
+                     ctx.lr==0x8235DEC0 || ctx.lr==0x823A134C;
+    const bool second=ctx.lr==0x8235F28C || ctx.lr==0x8230E36C ||
+                      ctx.lr==0x8235DF08 || ctx.lr==0x823A1394;
+    if (dialogue || ((first || second) && ctx.r9.u32==10240 && PPC_LOAD_U32(ctx.r1.u32+100)==520)) {
+        const unsigned pct=player_options::text_percent;
+        if (ctx.lr==0x8235DEC0 || ctx.lr==0x8235DF08)
+            ctx.f3.f64 *= (pct/100.0);
+        // Gameplay already positions its text based on the number of lines.
+        // Leave additional room for taller glyphs. Cinematics use a fixed Y.
+        ctx.f2.f64 -= dialogue ? (pct>=140 ? 26.0 : pct>100 ? 13.0 : 0.0)
+                               : (pct>=140 ? 43.0 : pct>100 ? 22.0 : 0.0);
+        unsigned alpha=player_options::caption_alpha;
+        if (dialogue) alpha=alpha*(ctx.r10.u32>>24)/255;
+        if ((first || dialogue) && alpha) {
+            // Use the title's solid rectangle primitive with the existing
+            // UI context and clip. Draw before both shadow and foreground.
+            PPCContext box=ctx;
+            box.r1.u64-=768;
+            const uint32_t rect=box.r1.u32+144;
+            auto put=[&](uint32_t at,float value) {
+                uint32_t bits; std::memcpy(&bits,&value,sizeof(bits));
+                PPC_STORE_U32(at,bits);
+            };
+            // The gameplay HUD is 480 units tall and spans the full display.
+            // Its text clip is only for wrapping. A solid primitive clips at
+            // that boundary even when the glyphs extend across the widescreen HUD.
+            float right=594.f;
+            if (dialogue) {
+                const uint32_t clip=rect+32;
+                std::memcpy(base+clip,base+ctx.r4.u32,24);
+                const float width=480.f*darkness::guest_video_mode::DisplayWidth()/
+                                  darkness::guest_video_mode::DisplayHeight();
+                PPC_STORE_U32(clip+8,0);
+                PPC_STORE_U32(clip+16,uint32_t(width));
+                box.r4.u64=clip;
+                right=width-30.f;
+            }
+            put(rect,dialogue?63.f:46.f);
+            put(rect+4,float(ctx.f2.f64)-6.f);
+            put(rect+8,right);
+            put(rect+12,dialogue?454.f:float(ctx.f2.f64)+(pct>=140?98.f:pct>100?76.f:53.f));
+            PPC_STORE_U32(rect+16,alpha<<24);
+            box.r5.u64=rect;
+            box.r6.u64=rect+16;
+            box.r7.u64=0;
+            // Use an independent, untextured material. The guest caches its
+            // material at +240, so invalidating only the flags is insufficient.
+            const uint32_t gui=box.r1.u32+224;
+            std::memcpy(base+gui,base+ctx.r3.u32,352);
+            box.r3.u64=gui;
+            PPC_STORE_U32(gui+28,0);
+            PPC_STORE_U32(gui+32,0);
+            PPC_STORE_U16(gui+88,0);
+            // Gameplay composites with a different blend state from cinematics.
+            const auto mode=PPC_LOAD_U32(gui+172);
+            PPC_STORE_U32(gui+172,dialogue ? (mode & ~2u) : (mode | 2u));
+            PPC_STORE_U32(gui+240,0);
+            PPC_STORE_U32(gui+260,1);
+            PPC_STORE_U32(gui+264,1);
+            __imp__sub_82347838(box,base);
+        }
+    }
+    __imp__sub_8234C7E0(ctx,base);
+}

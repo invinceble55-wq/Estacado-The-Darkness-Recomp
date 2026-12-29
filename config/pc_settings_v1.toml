@@ -81,6 +81,9 @@ path_tracing = "off"
 # a path = a shader replacement pack file to use instead.
 motion_blur = false
 motion_blur_off_shader_pack = ""
+subtitle_size = "original"
+subtitle_background = "off"
+auto_hd = "off"
 hd_textures = false
 temporal_aa = "off"
 # Temporal upscaler (#3, #23): off, dlss (NVIDIA RTX), fsr (AMD FSR 3.1) or
@@ -121,6 +124,7 @@ safe_area_x = 100
 safe_area_y = 100
 
 [display]
+skip_logos = false
 # vsync: VSync On - synchronized, tear-free default; G-SYNC/FreeSync
 #        displays still follow the frame rate
 # immediate: VSync Off - unsynchronized presentation; tearing may be visible

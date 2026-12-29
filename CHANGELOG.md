@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.13.0 (pre-release)
+
+- **Automatic HD textures** are available in **Graphics Quality** in the
+  launcher and under **Options > PC Settings** in the game. Start with
+  **2x**. Try **4x** for more close-up detail if you have graphics memory
+  to spare. Restart after changing this setting. The default is **Off**.
+  A small neural network upscales eligible opaque surfaces locally as you
+  play. No texture pack or internet connection is needed.
+- **Home** uses the original title, portrait and menu music from your own
+  game folder. Use **Music** and the volume slider to control playback.
+  The launcher falls back to an illustrated skyline when the video decoder
+  or game files are unavailable. **Gallery** shows your Photo Mode and
+  F12 screenshots.
+- **Profiles & saves** gives you three custom profiles, a 30 FPS Steam Deck
+  battery preset and a way to reload settings from the last clean exit.
+  The game backs up existing saves at startup and keeps the latest five
+  snapshots. Restoring a snapshot also saves the progress it replaces.
+- In **Display**, choose larger dialogue subtitles, a dark background or
+  **Skip startup logos**. Enable subtitles in the game for the text options.
+  **Controls > Button prompts** now includes PlayStation symbols.
+- Press **F3** to see performance stats, including GPU load and graphics
+  memory where the driver provides them.
+
 ## 0.12.0 (pre-release)
 
 - **Photo Mode now pauses gameplay.** Press **F6** in play or select
