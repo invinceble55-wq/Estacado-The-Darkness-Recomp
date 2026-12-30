@@ -869,6 +869,7 @@ std::vector<std::string> RuntimePcCapabilityLines() {
         "SETTINGS_UTILITY=TheDarknessSettings.exe_schema_frontend_v1",
         "RUNTIME_INSTANCE_POLICY=single_writer",
         "GRAPHICS_BACKEND=D3D12",
+        "GRAPHICS_BACKEND_OPTIONS=auto,d3d12",
         "WINDOW_MODES=windowed,borderless",
         "ALT_ENTER=windowed_borderless_toggle",
         "MONITOR_SELECTION=0..16",
@@ -1347,6 +1348,28 @@ std::string RuntimePcConfigWithShelvedFrameGeneration(const std::string& content
     serialized.imbue(std::locale::classic());
     serialized << PcConfigFormatter(config) << '\n';
     if (shelved) *shelved = *value;
+    return serialized.str();
+}
+
+std::string RuntimePcConfigForVulkan(const std::string& contents, const std::string& sourceName) {
+    if (contents.empty()) return contents;
+    auto config = toml::parse(contents, sourceName);
+    // The Vulkan preview has no hardware calibration profile yet. Keep
+    // automatic conservative and bound explicit supersampling to 4K.
+    const auto requested = config["resolution_scale"].value_or(int64_t{1});
+    config.insert_or_assign("resolution_scale", std::clamp<int64_t>(requested, 1, 3));
+    if (auto* graphics = config["graphics"].as_table()) {
+        for (const char* key : {"ray_tracing", "reflections", "path_tracing", "auto_hd",
+                                "temporal_aa", "upscaler", "glow_reconstruction"}) {
+            if (graphics->contains(key)) graphics->insert_or_assign(key, "off");
+        }
+        if (graphics->contains("hd_textures")) graphics->insert_or_assign("hd_textures", false);
+    }
+    if (auto* sl = config["streamline"].as_table(); sl && sl->contains("frame_generation"))
+        sl->insert_or_assign("frame_generation", int64_t{0});
+    std::ostringstream serialized;
+    serialized.imbue(std::locale::classic());
+    serialized << PcConfigFormatter(config) << '\n';
     return serialized.str();
 }
 

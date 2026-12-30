@@ -56,7 +56,16 @@ int main() {
   ok &= Check(RuntimeWidescreenNativeGridRules(rules, 1280, 720) == rules, "16:9 rules unchanged");
   ok &= Check(RuntimeWidescreenNativeGridRules(rules, 1680, 720) == rules &&
                   RuntimeWidescreenNativeGridRules(rules, 2560, 720) == rules,
-              "wider modes keep the 16:9 rules (see the policy note)");
+              "unverified widths keep the default rules");
+  const auto ultra = RuntimeGuestDisplaySizeForOutput(2560, 1080);
+  const auto fixed = RuntimeWidescreenNativeGridRules(rules, ultra.width, ultra.height);
+  ok &= Check(fixed ==
+                  "B29F0BF45937C4C4:FDC5E32EC6045BE1:1:324:18:6;"
+                  "B29F0BF45937C4C4:9F1D2D64E5F75924:0:1712:720:26:filter;"
+                  "B29F0BF45937C4C4:9F1D2D64E5F75924:0:214:90:6:filter;"
+                  "4FA9486610B42A92:22FC55CE134777AC:1:1712:720:26:filter_scaled:source=native" &&
+                  RuntimeWidescreenNativeGridRules(fixed, ultra.width, ultra.height) == fixed,
+              "#44: native scene, glow and composite at 2560x1080, stable when reapplied");
   ok &= Check(RuntimeWidescreenNativeGridRules(rules, 1280, 960) ==
                   "B29F0BF45937C4C4:FDC5E32EC6045BE1:1:324:18:6;"
                   "B29F0BF45937C4C4:9F1D2D64E5F75924:0:1280:960:26:filter;"

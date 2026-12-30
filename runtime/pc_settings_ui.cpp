@@ -1,4 +1,8 @@
 #include "pc_settings_ui.h"
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <Windows.h>
 
 #include "pc_settings_arabic.h"
 #include "pc_settings_schema.h"
@@ -17,6 +21,19 @@ constexpr std::wstring_view kLanguageDescription =
     L"like the console's dashboard language (English when the game has no such language).";
 
 }  // namespace
+
+bool PcVulkanAvailable(const std::filesystem::path& programFolder) {
+    // Read the capability from this exact plugin. A profile or a leftover
+    // file in an upgraded installation cannot opt a D3D-only build in.
+    if (programFolder.empty()) return false;
+    const auto plugin = programFolder / L"rexgpu-xenos.dll";
+    HMODULE module = LoadLibraryExW(plugin.c_str(), nullptr,
+        LOAD_LIBRARY_AS_DATAFILE | LOAD_LIBRARY_AS_IMAGE_RESOURCE);
+    if (!module) return false;
+    const bool present = FindResourceW(module, L"ESTACADO_VULKAN", MAKEINTRESOURCEW(10)) != nullptr;
+    FreeLibrary(module);
+    return present;
+}
 
 bool PcExperimentalFeature(std::string_view name) {
     const char* list = std::getenv("DARKNESS_EXPERIMENTAL");
@@ -54,6 +71,7 @@ PcSettingsOffer PcSettingsOfferFor(const std::filesystem::path& dataFolder,
     PcSettingsOffer offer;
     offer.temporalAa = PcExperimentalFeature("temporal_aa");
     offer.frameGeneration = PcFrameGenerationAvailable(programFolder);
+    offer.experimentalRenderer = PcVulkanAvailable(programFolder);
     rex::ui::settings::LanguagePackFolder installed =
         rex::ui::settings::ScanLanguagePackFolder(dataFolder / L"language_packs" / L"arabic");
     if (!(installed.strings && installed.fonts) && programFolder != dataFolder) {
@@ -122,6 +140,7 @@ rex::ui::settings::Schema BuildPcSettingsUiSchema(bool arabic, const PcSettingsO
         schema.sections.push_back(text(section));
     }
     for (const PcEditableSettingSpec& spec : PcEditableSettingsSchema()) {
+        if (spec.key == "graphics.renderer" && !offer.experimentalRenderer) continue;
         // Shelved (V440): temporal AA and its upscalers.
         if (spec.key == "graphics.temporal_aa" && !offer.temporalAa) continue;
         if (spec.key == "streamline.frame_generation" && !offer.frameGeneration) continue;

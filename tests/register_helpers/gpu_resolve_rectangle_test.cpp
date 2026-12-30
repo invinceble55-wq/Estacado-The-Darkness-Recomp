@@ -49,6 +49,10 @@ int main() {
                            256, 0, 0, 256, 0, true,
                            "offset second-band resolve");
 
+  passed &= CheckRectangle(band_256_vertices, true, 0, -256, 0, 3, 1280,
+                           259, 0, 3, 256, 3, true,
+                           "empty band on unaligned scissor edge");
+
   // The first EDRAM band has no offset and remains a normal 256x256 copy.
   passed &= CheckRectangle(band_256_vertices, true, 0, 0, 0, 0, 1280, 256,
                            0, 0, 256, 256, false,

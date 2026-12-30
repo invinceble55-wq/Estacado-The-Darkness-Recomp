@@ -10,6 +10,8 @@ param(
     # Keep machine-specific paths out of the DLLs, in separate
     # trees (out/build/win-amd64-player, out/win-amd64-player/Release).
     [switch]$Player,
+    # Build both graphics APIs in an isolated player tree.
+    [switch]$Vulkan,
     [switch]$FrameGeneration
 )
 
@@ -18,7 +20,8 @@ $root = Get-ProjectRoot
 Initialize-DeveloperToolchain
 
 $source = Join-Path $root 'external/ReXGlue'
-$tree = if ($Player) { 'win-amd64-player' } else { 'win-amd64' }
+if ($Vulkan) { $Player = $true }
+$tree = if ($Vulkan) { 'win-amd64-dual' } elseif ($Player) { 'win-amd64-player' } else { 'win-amd64' }
 $binary = Join-Path $source "out/build/$tree"
 $cache = Join-Path $binary 'CMakeCache.txt'
 if (-not (Test-Path -LiteralPath $source -PathType Container)) {
@@ -26,7 +29,7 @@ if (-not (Test-Path -LiteralPath $source -PathType Container)) {
 }
 
 # The project's configuration: ThinLTO, the GPU PGO profile when present,
-# player builds without diagnostics, Direct3D 12 only, no ReXGlue tests, the
+# player builds without diagnostics, Direct3D 12 plus optional Vulkan, no ReXGlue tests, the
 # FidelityFX API from build/deps (scripts/fetch-sdks.ps1) instead of a fetch.
 $profile = Join-Path $root 'config/pgo/rexgpu-v529.profdata'
 $pgo = 'OFF'
@@ -35,7 +38,7 @@ $options = @(
     '-D', 'REXGLUE_GPU_THINLTO=ON',
     '-D', "REXGLUE_GPU_PGO=$pgo",
     '-D', 'REXGLUE_GPU_DIAGNOSTICS=OFF',
-    '-D', 'REXGLUE_USE_VULKAN=OFF',
+    '-D', ('REXGLUE_USE_VULKAN=' + $(if ($Vulkan) { 'ON' } else { 'OFF' })),
     '-D', 'REXGLUE_BUILD_TESTS=OFF',
     '-D', 'REXGLUE_ENABLE_FIDELITYFX=OFF',
     '-D', 'REXGLUE_ENABLE_SANITIZERS=OFF',

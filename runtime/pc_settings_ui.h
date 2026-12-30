@@ -12,6 +12,8 @@
 
 // Shelved features (V440): their code stays, but their settings are offered
 // only when these are true.
+bool PcVulkanAvailable(const std::filesystem::path& programFolder);
+
 struct PcSettingsOffer {
     // Arabic: the general.language choice and the Arabic interface.
     bool arabic = false;
@@ -20,6 +22,7 @@ struct PcSettingsOffer {
     // NVIDIA DLSS Frame Generation (#3, experimental test builds):
     // streamline.frame_generation.
     bool frameGeneration = false;
+    bool experimentalRenderer = false;
 
     bool operator==(const PcSettingsOffer&) const = default;
 };

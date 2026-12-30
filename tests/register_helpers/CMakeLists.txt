@@ -871,7 +871,11 @@ add_test(NAME runtime_gpu_calibration COMMAND runtime_gpu_calibration_test)
 
 # This test uses the real ReXGlue registry/config loader (and GPU cvar
 # registrations), without creating a device, window or guest runtime.
-set(SNAPSHOT_REX_RELEASE "${CMAKE_CURRENT_LIST_DIR}/../../external/ReXGlue/out/win-amd64/Release")
+if(ESTACADO_DUAL_RENDERER)
+    set(SNAPSHOT_REX_RELEASE "${CMAKE_CURRENT_LIST_DIR}/../../external/ReXGlue/out/win-amd64-dual/Release")
+else()
+    set(SNAPSHOT_REX_RELEASE "${CMAKE_CURRENT_LIST_DIR}/../../external/ReXGlue/out/win-amd64/Release")
+endif()
 add_executable(runtime_pc_config_snapshot_test runtime_pc_config_snapshot_test.cpp
     "${CMAKE_CURRENT_LIST_DIR}/../../runtime/runtime_pc_settings.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/../../runtime/runtime_user_data.cpp"

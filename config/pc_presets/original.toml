@@ -23,6 +23,7 @@ language = "auto"
 achievement_notifications = true
 
 [graphics]
+renderer = "auto"
 ray_tracing = "off"
 reflections = "off"
 path_tracing = "off"

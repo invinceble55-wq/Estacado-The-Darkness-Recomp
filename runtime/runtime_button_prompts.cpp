@@ -10,6 +10,7 @@ namespace {
 
 RuntimePromptDeviceTracker g_device;
 bool g_russianGameText = false;
+bool g_legacyAchievementText = false;
 
 // The title's controller prompt templates (string keys) and the keyboard
 // wording, after its own PC templates (CONTROLLER_PC_BUTTON_*: "Press §p0").
@@ -87,9 +88,40 @@ std::string_view LabelFor(std::string_view labels, std::string_view button) {
 void ConfigureRuntimePromptLanguage(std::string_view xexSha256) noexcept {
     // The two known Russian editions supply the verb in the surrounding
     // sentence (#28). Substituting an English verb duplicates that action.
-    g_russianGameText =
-        xexSha256 == "dfb778ccc05292c95b964f4f68b5d5a4892981a3d07b0bed7eafae366f6d1311" ||
+    g_legacyAchievementText =
+        xexSha256 == "dfb778ccc05292c95b964f4f68b5d5a4892981a3d07b0bed7eafae366f6d1311";
+    g_russianGameText = g_legacyAchievementText ||
         xexSha256 == "e63285f45fc0f7fae1a3b41ea584cab60e8013e481a171ff936f86c9c2c2ffdd";
+}
+
+std::string RuntimeAchievementToastLabel(std::string_view label) {
+    if (!g_legacyAchievementText) return std::string(label);
+    // #45: this edition's font maps Windows-1251 letters to Latin-1 code
+    // points. Its XDBF encodes those code points as UTF-8, including Yo.
+    // Only invert the known letter mapping. Leave other UTF-8 untouched.
+    std::string result;
+    result.reserve(label.size());
+    for (size_t i = 0; i < label.size(); ++i) {
+        const auto lead = static_cast<unsigned char>(label[i]);
+        if (lead < 0x80) {
+            result.push_back(label[i]);
+            continue;
+        }
+        if (i + 1 >= label.size()) return std::string(label);
+        const auto tail = static_cast<unsigned char>(label[++i]);
+        unsigned letter;
+        if (lead == 0xc3 && tail >= 0x80 && tail <= 0xbf)
+            letter = 0x0410 + (tail - 0x80);
+        else if (lead == 0xc2 && (tail == 0xa8 || tail == 0xb8))
+            letter = tail == 0xa8 ? 0x0401 : 0x0451;
+        else
+            return std::string(label);
+        result.push_back(static_cast<char>(0xc0 | (letter >> 6)));
+        result.push_back(static_cast<char>(0x80 | (letter & 63)));
+    }
+    while (!result.empty() && (result.back() == '\r' || result.back() == '\n'))
+        result.pop_back();
+    return result;
 }
 
 void RuntimeNoteInputActivity(bool controllerActivity, bool keyboardMouseActivity) noexcept {

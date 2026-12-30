@@ -161,7 +161,10 @@ add_dependencies(TheDarknessSettings TheDarknessUiLanguages)
 # ReXGlue is a multi-config build and places deployable DLLs in a
 # configuration subdirectory (for example, out/win-amd64/Release). Pointing at
 # the parent permits a stale manually copied DLL to satisfy DEPENDS forever.
-if(CMAKE_CONFIGURATION_TYPES)
+option(ESTACADO_DUAL_RENDERER "Use the D3D12 and Vulkan player build" OFF)
+if(ESTACADO_DUAL_RENDERER)
+    set(REXGLUE_OUTPUT_DIR "${DARKNESS_REXGLUE_DIR}/out/win-amd64-dual/Release")
+elseif(CMAKE_CONFIGURATION_TYPES)
     set(REXGLUE_OUTPUT_DIR
         "${CMAKE_CURRENT_LIST_DIR}/../external/ReXGlue/out/win-amd64/$<CONFIG>")
 else()
@@ -178,7 +181,7 @@ set_property(TARGET TheDarknessSettings PROPERTY MSVC_RUNTIME_LIBRARY "MultiThre
 # builds without the separate player tree use the ordinary ReXGlue output.
 set(LAUNCHER_FFMPEG "${REXGLUE_OUTPUT_DIR}")
 set(PLAYER_FFMPEG "${CMAKE_CURRENT_LIST_DIR}/../external/ReXGlue/out/win-amd64-player/Release")
-if(EXISTS "${PLAYER_FFMPEG}/libavcodec.lib" AND EXISTS "${PLAYER_FFMPEG}/libavutil.lib")
+if(NOT ESTACADO_DUAL_RENDERER AND EXISTS "${PLAYER_FFMPEG}/libavcodec.lib" AND EXISTS "${PLAYER_FFMPEG}/libavutil.lib")
     set(LAUNCHER_FFMPEG "$<IF:$<CONFIG:Release>,${PLAYER_FFMPEG},${REXGLUE_OUTPUT_DIR}>")
 endif()
 target_link_libraries(TheDarknessSettings PRIVATE

@@ -14,6 +14,7 @@ param(
     # Player package folder to create at the end (empty = no package).
     [string]$Package = '',
     [switch]$Zip,
+    [switch]$Vulkan,
     # Skip the regression tests (they take a few minutes).
     [switch]$SkipTests,
     # Release builds: the release's language pack download (HTTPS URL
@@ -100,13 +101,13 @@ if ($FetchSdks) {
 }
 
 Step 'ReXGlue'
-& (Join-Path $PSScriptRoot 'build-rexglue.ps1') -Configure
+& (Join-Path $PSScriptRoot 'build-rexglue.ps1') -Configure -Vulkan:$Vulkan
 Check-Exit 'ReXGlue build'
 
 Step 'Runtime'
 $runtime = Join-Path $root 'build/runtime'
 & cmake -S (Join-Path $root 'runtime') -B $runtime -G Ninja -DCMAKE_BUILD_TYPE=Release `
-    -DCMAKE_C_COMPILER=clang-cl -DCMAKE_CXX_COMPILER=clang-cl `
+    "-DESTACADO_DUAL_RENDERER=$([int][bool]$Vulkan)" -DCMAKE_C_COMPILER=clang-cl -DCMAKE_CXX_COMPILER=clang-cl `
     "-DDARKNESS_LANGUAGE_PACK_URL=$LanguagePackUrl" "-DDARKNESS_LANGUAGE_PACK_SHA256=$LanguagePackSha256"
 Check-Exit 'runtime configure'
 & cmake --build $runtime --config Release
@@ -116,7 +117,7 @@ if (-not $SkipTests) {
     Step 'Tests'
     $tests = Join-Path $root 'build/register_helpers'
     & cmake -S (Join-Path $root 'tests/register_helpers') -B $tests -G Ninja -DCMAKE_BUILD_TYPE=Release `
-        -DCMAKE_C_COMPILER=clang-cl -DCMAKE_CXX_COMPILER=clang-cl
+        "-DESTACADO_DUAL_RENDERER=$([int][bool]$Vulkan)" -DCMAKE_C_COMPILER=clang-cl -DCMAKE_CXX_COMPILER=clang-cl
     Check-Exit 'tests configure'
     & cmake --build $tests --config Release
     Check-Exit 'tests build'
@@ -126,7 +127,7 @@ if (-not $SkipTests) {
 
 if ($Package) {
     Step 'Package'
-    & (Join-Path $PSScriptRoot 'package.ps1') -Output $Package -Zip:$Zip
+    & (Join-Path $PSScriptRoot 'package.ps1') -Output $Package -Zip:$Zip -Vulkan:$Vulkan
     Check-Exit 'packaging'
 }
 Step 'Done'

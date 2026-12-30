@@ -64,10 +64,8 @@ std::string RuntimePcConfigWithGuestDisplaySize(const std::string& contents,
             std::fflush(stderr);
         }
     }
-    // The built-in bloom rules name the 16:9 buffers; a taller mode's buffers
-    // follow the video mode (RuntimeWidescreenNativeGridRules; wider modes
-    // are left alone there). Only the title's own rule string is rewritten;
-    // custom rules are the player's.
+    // Adapt the built-in bloom rules to the supported guest modes. Custom
+    // rules stay exactly as supplied by the player.
     static const std::regex kRules(
         R"((^|\n)draw_resolution_scale_native_grid_rules = (["'])([^"'\n]*)\2[ \t]*(\r?\n))");
     if (std::regex_search(adjusted, match, kRules) && match[3].str() == kTitleNativeGridRules &&

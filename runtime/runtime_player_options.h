@@ -1,7 +1,14 @@
 #pragma once
 #include <atomic>
 #include <cstdint>
+#include <cstdlib>
+#include <string_view>
 namespace player_options {
+// Set once before creating the renderer or computing its cache identity.
+inline const char* renderer="d3d12";
+inline const char* SelectRenderer(std::string_view requested, bool available) {
+    return requested == "vulkan" && available ? "vulkan" : "d3d12";
+}
 inline bool skip_logos=false;
 inline unsigned text_percent=100, caption_alpha=0;
 inline std::atomic<bool> logo_screen{false};

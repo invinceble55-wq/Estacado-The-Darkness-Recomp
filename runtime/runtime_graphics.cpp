@@ -1,3 +1,5 @@
+#include "runtime_button_prompts.h"
+#include "runtime_player_options.h"
 #include "runtime_graphics.h"
 #include "runtime_host_write_callbacks.h"
 #include "runtime_guest_physical_range.h"
@@ -757,7 +759,7 @@ bool InitializeRuntimeGraphics(uint8_t* guest_virtual_base) {
 
         EmbeddedGpuCreateInfo info{};
         info.struct_size = sizeof(info);
-        info.backend = "d3d12";
+        info.backend = player_options::renderer;
         info.virtual_membase = guest_virtual_base;
         // The runtime's A-segment view is the authoritative 512 MiB physical
         // backing and aliases all title physical allocations.
@@ -826,7 +828,7 @@ bool InitializeRuntimeGraphics(uint8_t* guest_virtual_base) {
         read_pointer_trace_count.store(0, std::memory_order_relaxed);
         xma_mmio_read_trace_count.store(0, std::memory_order_relaxed);
         xma_mmio_write_trace_count.store(0, std::memory_order_relaxed);
-        std::cout << "GRAPHICS_EMBEDDED_READY backend=d3d12 mmio_first=0x" << std::hex
+        std::cout << "GRAPHICS_EMBEDDED_READY backend=" << player_options::renderer << " mmio_first=0x" << std::hex
                   << kXenosMmioFirst << " mmio_last=0x" << kXenosMmioLast
                   << " physical_base=0x" << reinterpret_cast<uintptr_t>(info.physical_membase)
                   << std::dec << " second_guest_memory=0 cache_root="
@@ -1607,7 +1609,14 @@ void RuntimeGraphicsShowAchievement(uint32_t id, const char* label,
                                     uint32_t gamerscore) noexcept {
     if (!g_achievementNotifications.load(std::memory_order_acquire)) return;
     if (adapter.show_achievement && RuntimeGraphicsIsActive()) {
-        adapter.show_achievement(adapter.gpu, id, label, gamerscore);
+        // Both real unlocks and the isolated notification preview take this
+        // path. Leave the game's own font mapping and persisted data alone.
+        try {
+            const auto text = RuntimeAchievementToastLabel(label ? label : "");
+            adapter.show_achievement(adapter.gpu, id, text.c_str(), gamerscore);
+        } catch (const std::bad_alloc&) {
+            std::fputs("Achievement notification skipped: out of memory\n", stderr);
+        }
     }
 }
 

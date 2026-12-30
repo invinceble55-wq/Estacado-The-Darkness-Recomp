@@ -54,6 +54,20 @@ int main() {
   ok &= Check(XenosZPDReport::HasPendingSentinel(&end),
               "big-endian pending sentinel was not recognized");
 
+  ok &= Check(!XenosZPDReport::PendingPairIntact(&end) &&
+              !XenosZPDReport::PendingPairIntact(nullptr), "stale lane accepted as pending pair");
+  XenosZPDReport::WritePendingSentinel(&end);
+  ok &= Check(XenosZPDReport::PendingPairIntact(&end), "pending pair was not armed");
+  end.ZPass_B = 0;
+  ok &= Check(!XenosZPDReport::PendingPairIntact(&end), "partial report overwrite missed");
+  XenosZPDReport::WritePendingSentinel(&end);
+  XenosZPDReport::PublishReportDelta(&begin, &end, 0, 1);
+  ok &= Check(!XenosZPDReport::PendingPairIntact(&end), "published report still pending");
+  ok &= Check(XenosZPDDeferredReports::SlotOverlaps(0x1000u, 0xa000103fu, 4) &&
+              XenosZPDDeferredReports::SlotOverlaps(0x1000u, 0xc0000ffcu, 8) &&
+              !XenosZPDDeferredReports::SlotOverlaps(0x1000u, 0xe0001040u, 4),
+              "alias overlap must include both records but exclude the next slot");
+
   XenosZPDReport::WriteReportDelta(&begin, &end, UINT32_MAX - 2, 20);
   ok &= Check(end.Total_A == UINT32_MAX && end.ZPass_A == UINT32_MAX,
               "cumulative report value did not saturate");

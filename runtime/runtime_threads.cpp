@@ -8,6 +8,7 @@
 #include "runtime_fatal.h"
 
 #include <atomic>
+#include <utility>
 #include <condition_variable>
 #include <cstring>
 #include <functional>
@@ -28,6 +29,26 @@ std::atomic<bool> runtime_stop_requested{};
 std::mutex runtime_blocker_mutex;
 std::string runtime_blocker;
 std::mutex threads_mutex;
+// The last user handle may be closed while this thread is still running.
+// Retain its object before publishing the handle, through the exit signal.
+// A moved capture also releases on failed thread construction and stop.
+class GuestWorkerReference {
+public:
+    explicit GuestWorkerReference(uint32_t handle) {
+        if (GetGuestObjects().ReferenceByHandle(handle, 0, 0, &object_) != 0)
+            throw std::runtime_error("could not retain new guest thread");
+    }
+    GuestWorkerReference(GuestWorkerReference&& other) noexcept
+        : object_(std::exchange(other.object_, 0u)) {}
+    GuestWorkerReference(const GuestWorkerReference&) = delete;
+    ~GuestWorkerReference() {
+        if (object_) GetGuestObjects().DereferenceGuestObject(object_);
+    }
+
+private:
+    uint32_t object_{};
+};
+
 std::vector<std::thread> threads;
 struct GuestThreadStartGate {
     std::mutex mutex;
@@ -284,7 +305,7 @@ GuestThreadStartResult StartGuestThread(PPCContext& parentContext, uint8_t* base
         GetGuestObjects().SetThreadState(object.guestObject, GuestThreadState::Suspended);
     }
     std::lock_guard<std::mutex> lock(threads_mutex);
-    threads.emplace_back([=] {
+    threads.emplace_back([=, keep = GuestWorkerReference(object.handle)] {
         current_guest_object = object.guestObject;
         current_guest_thread_id = threadId;
         current_guest_handle = object.handle;
@@ -358,7 +379,7 @@ GuestThreadStartResult StartGuestHostThread(
     const uint32_t stackTop = AllocateStackTop(stackSize);
     const auto object = GetGuestObjects().CreateThread(threadId, stackTop, stackSize);
     std::lock_guard<std::mutex> lock(threads_mutex);
-    threads.emplace_back([=, worker = std::move(worker)]() mutable {
+    threads.emplace_back([=, keep = GuestWorkerReference(object.handle), worker = std::move(worker)]() mutable {
         current_guest_object = object.guestObject;
         current_guest_thread_id = threadId;
         current_guest_handle = object.handle;

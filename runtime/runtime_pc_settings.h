@@ -334,6 +334,9 @@ std::string RuntimePcConfigWithShelvedFeatures(const std::string& contents,
 std::string RuntimePcConfigWithShelvedFrameGeneration(const std::string& contents,
                                                       const std::string& sourceName,
                                                       bool offered, int64_t* shelved = nullptr);
+// Resolve backend restrictions on the startup copy only. The saved
+// Direct3D profile must survive a round trip through Vulkan.
+std::string RuntimePcConfigForVulkan(const std::string& contents, const std::string& sourceName);
 // Temporal upscaler (#3, #23): graphics.upscaler (off, dlss, fsr, xess)
 // reaches the GPU as graphics.temporal_aa with graphics.upscale_mode; with
 // the upscaler off the mode reaches it as "off". The upscaler key itself is

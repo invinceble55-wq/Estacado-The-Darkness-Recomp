@@ -1,5 +1,11 @@
 # Building Estacado from source
 
+Add `-Vulkan` to `scripts/build-all.ps1` to build a player with both DirectX 12
+and experimental Vulkan. For separate steps use `build-rexglue.ps1 -Configure
+-Vulkan`, pass `-DESTACADO_DUAL_RENDERER=ON` when configuring the runtime
+and register tests, and pass `-Vulkan` when packaging.
+
+
 You build the port on your own PC from your own copy of the game. The
 recompiled code (`generated/ppc`) and the executable built from it are
 derived from the game: keep them for your own use.

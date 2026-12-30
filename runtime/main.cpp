@@ -737,6 +737,19 @@ int main(int argc, char** argv) {
         // concrete scale from the output size and the graphics card.
         std::string graphicsPcConfigContents =
             startupPcConfig.present() ? startupPcConfig.contents() : std::string{};
+        if (!graphicsPcConfigContents.empty()) {
+            const auto prefs = toml::parse(graphicsPcConfigContents);
+            const auto api=prefs["graphics"]["renderer"].value_or(std::string{"auto"});
+            const bool available = api == "vulkan" && PcVulkanAvailable(executableDirectory);
+            player_options::renderer = player_options::SelectRenderer(api, available);
+            if (api == "vulkan" && !available)
+                std::cerr << "GRAPHICS_BACKEND_FALLBACK requested=vulkan active=d3d12 reason=backend_missing\n";
+            if (std::string_view(player_options::renderer) == "vulkan") {
+                graphicsPcConfigContents = RuntimePcConfigForVulkan(
+                    graphicsPcConfigContents, startupPcConfig.origin().u8string());
+                std::cout << "PC_CONFIG_VULKAN d3d12_effects=off profile_unchanged=1\n";
+            }
+        }
         // Shelved temporal AA (V440): a saved choice stays off unless
         // DARKNESS_EXPERIMENTAL=temporal_aa.
         {
@@ -1084,7 +1097,7 @@ int main(int argc, char** argv) {
             throw std::runtime_error("XEX title metadata is missing or invalid");
         }
         RuntimeGraphicsCacheCompatibilityInputs graphicsCompatibility{};
-        graphicsCompatibility.backend = "d3d12";
+        graphicsCompatibility.backend = player_options::renderer;
         if (mods.manifestPresent) {
             graphicsCompatibility.modsManifest = mods.manifestPath;
         }

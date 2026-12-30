@@ -2,9 +2,17 @@
 
 An unofficial fan port of *The Darkness* (Xbox 360, 2007), made by static
 recompilation: the game's PowerPC code is translated into C++ and runs
-natively on Windows, with a Direct3D 12 graphics layer built on
+natively on Windows, with Direct3D 12 and experimental Vulkan built on
 [ReXGlue](https://github.com/rexglue/rexglue-sdk) and
 [XenonRecomp](https://github.com/hedge-dev/XenonRecomp).
+
+**Graphics Quality > Graphics API** now offers experimental Vulkan in the
+launcher and in-game PC Settings. Restart after switching. Automatic
+keeps DirectX 12. Use Safe mode if the game fails to start.
+Vulkan reuses compiled pipelines and batches work at higher resolutions.
+Automatic internal scale starts at 1x. Select 2x or 3x (4K at 16:9)
+explicitly on compatible hardware. Keep DirectX 12 for HD textures,
+advanced lighting, upscaling and frame generation. Your choices are saved.
 
 This is a free, non-commercial fan project. **No game data is included:** you
 need your own copy of the game (see [Game files](#game-files) and

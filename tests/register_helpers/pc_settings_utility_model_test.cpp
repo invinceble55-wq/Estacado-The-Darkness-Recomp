@@ -1,6 +1,7 @@
 #include "pc_settings_utility_model.h"
 #include "pc_settings_schema.h"
 #include "runtime_camera_policy.h"
+#include "runtime_player_options.h"
 
 #include <filesystem>
 #include <fstream>
@@ -17,6 +18,11 @@ bool Check(bool condition, const char* message) {
 
 int main() {
     bool passed = true;
+    using player_options::SelectRenderer;
+    passed &= Check(std::string_view(SelectRenderer("vulkan", false)) == "d3d12" &&
+                    std::string_view(SelectRenderer("auto", true)) == "d3d12" &&
+                    std::string_view(SelectRenderer("vulkan", true)) == "vulkan",
+                    "Vulkan requires an explicit choice and a compatible DLL");
     passed &= Check(!PcSettingsHavePendingChanges(false, 0), "saved unchanged state is not pending");
     passed &= Check(PcSettingsHavePendingChanges(true, 0), "profile-only selection must warn before discard");
     passed &= Check(PcSettingsHavePendingChanges(false, 1), "value-only edit remains pending");
@@ -116,7 +122,7 @@ int main() {
                         L"C:\\Game\\TheDarkness.exe --edit-config --set-config audio.master_volume=0.5 --overwrite-config",
                     "current-settings edit must not reload a packaged preset");
     passed &= Check(kPcEditableSettingsSchemaVersion == 1 &&
-                        schema.size() == 70 && FindPcEditableSetting("graphics.ray_tracing") &&
+                        schema.size() == 71 && FindPcEditableSetting("graphics.renderer") && FindPcEditableSetting("graphics.ray_tracing") &&
                         FindPcEditableSetting("audio.surround") &&
                         FindPcEditableSetting("graphics.msaa_mode") &&
                         FindPcEditableSetting("graphics.glow_reconstruction") &&

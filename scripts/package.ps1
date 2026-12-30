@@ -8,12 +8,13 @@ param(
     [switch]$Zip,
     # Ready-made player package: the ReXGlue DLLs from the player build
     # (scripts/build-rexglue.ps1 -Player) with no local paths or OpenXR.
+    [switch]$Vulkan,
     [switch]$Player,
     [switch]$FrameGeneration,
     # Which SDK runtimes to include when their DLLs are present (dlss, fsr, xess;
     # none: no upscaler runtime).
     [string[]]$Sdk = @('dlss', 'fsr', 'xess'),
-    # The name for the documents' Estacado (default: DARKNESS_PRODUCT_NAME
+    # The name for the documents' {{NAME}} (default: DARKNESS_PRODUCT_NAME
     # from runtime/product_name.h, the name the programs show).
     [string]$DisplayName = '',
     # An optional language pack archive (scripts/arabic_language_pack.py
@@ -45,7 +46,9 @@ param(
 . "$PSScriptRoot/_common.ps1"
 $root = Get-ProjectRoot
 $runtime = Join-Path $root 'build/runtime'
-$rexglue = if ($Player) { Join-Path $root 'external/ReXGlue/out/win-amd64-player/Release' } else { $runtime }
+if ($Vulkan) { $Player = $true }
+$playerTree = if ($Vulkan) { 'win-amd64-dual' } else { 'win-amd64-player' }
+$rexglue = if ($Player) { Join-Path $root "external/ReXGlue/out/$playerTree/Release" } else { $runtime }
 $deps = Join-Path $root 'build/deps'
 if (-not $DisplayName) {
     $nameHeader = Get-Content -Raw -LiteralPath (Join-Path $root 'runtime/product_name.h')
@@ -123,7 +126,7 @@ if (Test-Path -LiteralPath (Join-Path $out 'nvngx_dlss.dll')) {
 
 if ($FrameGeneration) {
     if (!$Player -or $Sdk -notcontains 'dlss') { throw 'Frame generation packaging needs -Player and the DLSS runtime.' }
-    $playerCache = Join-Path $root 'external/ReXGlue/out/build/win-amd64-player/CMakeCache.txt'
+    $playerCache = Join-Path $root "external/ReXGlue/out/build/$playerTree/CMakeCache.txt"
     if (!(Select-String -LiteralPath $playerCache -Pattern '^REXGLUE_ENABLE_OPENXR:BOOL=OFF$' -Quiet) -or
         !(Select-String -LiteralPath $playerCache -Pattern '^REXGLUE_STREAMLINE_SDK_DIR:[^=]+=.*/Streamline_2\.14\.1$' -Quiet)) {
         throw 'Rebuild with scripts/build-rexglue.ps1 -Player -FrameGeneration'
@@ -176,9 +179,7 @@ foreach ($document in 'README.md', 'CHANGELOG.md', 'licenses/LICENSE.txt', 'lice
     $path = Join-Path $out $document
     if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { continue }
     $text = [IO.File]::ReadAllText($path)
-    $text = $text.Replace('Estacado', $DisplayName).Replace('Download the zip from the [Releases](../../releases) page and extract it to a
-folder of your choice (not inside *Program Files*). Or build it yourself: see
-[BUILDING.md](BUILDING.md).',
+    $text = $text.Replace('{{NAME}}', $DisplayName).Replace('{{INSTALL}}',
         "Extract the zip to a folder of your choice (not inside *Program Files*).")
     # The screenshots live in the repository, not in the package.
     $text = [regex]::Replace($text, '(?ms)^## Screenshots\r?\n.*?(?=^## )', '')

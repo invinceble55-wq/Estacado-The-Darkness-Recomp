@@ -1,5 +1,10 @@
 # Linux and Steam Deck with Proton
 
+Leave **Graphics Quality > Graphics API** on **Automatic** for the default
+DirectX 12 path through VKD3D-Proton. The experimental Vulkan option still
+runs under Proton. Restart to switch. Use Safe mode to recover. Gameplay
+on Steam Deck has not been verified for this release.
+
 The Linux x86-64 archive includes a native launcher and the same Windows
 player as the ZIP. Proton runs the player. VKD3D-Proton translates its
 Direct3D 12 rendering to Vulkan. You need a Vulkan-capable driver, an AVX

@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.14.0 (pre-release)
+
+- **Graphics Quality > Graphics API** now offers experimental Vulkan in the
+  launcher and in-game PC Settings. Restart after switching. Automatic
+  keeps DirectX 12. Use Safe mode if the game fails to start.
+- Vulkan reuses compiled pipelines and batches work at higher resolutions.
+  Automatic internal scale starts at 1x. Select 2x or 3x (4K at 16:9)
+  explicitly on compatible hardware. Keep DirectX 12 for HD textures,
+  advanced lighting, upscaling and frame generation. Your choices are saved.
+- Corrected bloom sampling with ultrawide Fill at 2560x1080 (#44) and
+  Cyrillic text in Russian achievement notifications (#45).
+- Fixed packed texture mip handling and improved shutdown of worker threads.
+
 ## 0.13.0 (pre-release)
 
 - **Automatic HD textures** are available in **Graphics Quality** in the

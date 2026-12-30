@@ -124,6 +124,15 @@ int main() {
              "dfb778ccc05292c95b964f4f68b5d5a4892981a3d07b0bed7eafae366f6d1311",
              "e63285f45fc0f7fae1a3b41ea584cab60e8013e481a171ff936f86c9c2c2ffdd"}) {
         ConfigureRuntimePromptLanguage(sha);
+        const std::string encoded = "\xC3\x80\xC3\xBF \xC2\xA8\xC2\xB8!\r\n";
+        Check(RuntimeAchievementToastLabel(encoded) ==
+                  (sha[0] == 'd' ? std::string(u8"\u0410\u044F \u0401\u0451!") : encoded),
+              "only the Russian edition with legacy XDBF labels uses the letter map");
+        Check(RuntimeAchievementToastLabel(u8"\u0422\u0435\u0441\u0442") ==
+                  u8"\u0422\u0435\u0441\u0442" &&
+              RuntimeAchievementToastLabel("ABC 123") == "ABC 123" &&
+              RuntimeAchievementToastLabel("\xc3\x80\xc3") == "\xc3\x80\xc3",
+              "Unicode, ASCII and truncated notification text stay intact");
         Check(RuntimeKeyboardPromptTextFor("CONTROLLER_XBOX_BUTTON_1_C2", labels) == u"\u00A7p0",
               "Russian journal already says holding");
         Check(RuntimeKeyboardPromptTextFor("CONTROLLER_XBOX_BUTTON_2_B", labels) == u"\u00A7p0",
@@ -134,6 +143,8 @@ int main() {
               "Russian stick movement keeps the original wording");
     }
     ConfigureRuntimePromptLanguage("");
+    Check(RuntimeAchievementToastLabel("caf\xc3\xa9") == "caf\xc3\xa9",
+          "switching back to the original edition preserves accented Latin text");
     Check(RuntimeKeyboardPromptTextFor("CONTROLLER_XBOX_BUTTON_1_C2", labels) == u"holding \u00A7p0",
           "other game editions retain their keyboard verbs");
     Check(!RuntimeKeyboardPromptTextFor("CONTROLLER_XBOX_02", "x=\n"),

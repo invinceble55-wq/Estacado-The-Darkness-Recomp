@@ -37,6 +37,33 @@ bool Throws(Callback&& callback) {
 
 int main() {
   bool passed = true;
+  {
+    const std::string profile = R"(resolution_scale = 3
+[graphics]
+renderer = "vulkan"
+ray_tracing = "high"
+upscaler = "dlss"
+hd_textures = true
+[streamline]
+frame_generation = 4
+[display]
+frame_rate = "60"
+)";
+    const auto effective = toml::parse(RuntimePcConfigForVulkan(profile, "test"));
+    passed &= Check(effective["resolution_scale"].value_or(0) == 3 &&
+                    toml::parse(RuntimePcConfigForVulkan("resolution_scale = 0", "auto"))
+                            ["resolution_scale"].value_or(0) == 1 &&
+                    toml::parse(RuntimePcConfigForVulkan("resolution_scale = 7", "limit"))
+                            ["resolution_scale"].value_or(0) == 3 &&
+                    effective["graphics"]["ray_tracing"].value_or(std::string()) == "off" &&
+                    effective["graphics"]["upscaler"].value_or(std::string()) == "off" &&
+                    !effective["graphics"]["hd_textures"].value_or(true) &&
+                    effective["streamline"]["frame_generation"].value_or(-1) == 0 &&
+                    effective["display"]["frame_rate"].value_or(std::string()) == "60" &&
+                    effective["graphics"]["renderer"].value_or(std::string()) == "vulkan" &&
+                    toml::parse(profile)["resolution_scale"].value_or(0) == 3,
+                    "Vulkan respects 4K, bounds the startup copy and preserves the display cap and saved profile");
+  }
   const auto executable_directory =
       std::filesystem::temp_directory_path() / "darkness pc candidate";
 
