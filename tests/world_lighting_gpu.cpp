@@ -11,6 +11,7 @@
 #include <cstring>
 #include <charconv>
 #include <cmath>
+#include "world_lighting_params.h"
 #include "world_scene.h"
 #include "world_skin_layout.h"
 #include "world_skin_lights.h"
@@ -19,10 +20,13 @@
 #include "ray_world_dxr_cs.h"
 #include "world_dxr.h"
 using rex::graphics::d3d12::WorldDxr;
+using rex::graphics::d3d12::WorldLightingParams;
+using rex::graphics::d3d12::kWorldLightingWords;
 
 using Microsoft::WRL::ComPtr;
 using Words = std::vector<uint32_t>;
 using Color = std::array<float,4>;
+enum class Plane { Front, Wall, Floor };
 
 static void Check(HRESULT hr) {
     if (FAILED(hr)) {
@@ -122,7 +126,7 @@ struct Fixture {
         pitch=device->GetDescriptorHandleIncrementSize(hd.Type);
         D3D12_ROOT_PARAMETER param[8]{};
         param[0].ParameterType=D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS;
-        param[0].Constants={0,0,40};
+        param[0].Constants={0,0,kWorldLightingWords};
         D3D12_DESCRIPTOR_RANGE ranges[7]{};
         for (UINT i=0;i<(dxr?7u:6u);++i) {
             ranges[i]={i==5 ? D3D12_DESCRIPTOR_RANGE_TYPE_UAV : D3D12_DESCRIPTOR_RANGE_TYPE_SRV,
@@ -182,7 +186,7 @@ struct Fixture {
             {D3D12_DESCRIPTOR_RANGE_TYPE_UAV,1,1,0,3}};
         D3D12_ROOT_PARAMETER params[2]{};
         params[0].ParameterType=D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS;
-        params[0].Constants={0,0,40};
+        params[0].Constants={0,0,kWorldLightingWords};
         params[1].ParameterType=D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
         params[1].DescriptorTable={2,ranges};
         D3D12_ROOT_SIGNATURE_DESC desc{2,params};
@@ -237,9 +241,10 @@ struct Fixture {
             auto* descriptors=heap.Get();
             cmd->SetDescriptorHeaps(1,&descriptors);
             cmd->SetComputeRootSignature(signature.Get());
-            uint32_t p[40]{side,side,Bits(4),Bits(4)};
-            p[15]=1; p[16]=p[17]=6; p[18]=stride; p[19]=Bits(1);
-            cmd->SetComputeRoot32BitConstants(0,40,p,0);
+            WorldLightingParams p{side,side,4,4};
+            p.reflections=1; p.paths=p.world_paths=6; p.light_step=stride; p.highlight=1;
+            p.SetJitter(0,0);
+            cmd->SetComputeRoot32BitConstants(0,kWorldLightingWords,&p,0);
             cmd->SetComputeRootDescriptorTable(1,heap->GetGPUDescriptorHandleForHeapStart());
             cmd->Dispatch((side+7)/8,(side+7)/8,1);
             Barrier(result.Get(),write,D3D12_RESOURCE_STATE_COPY_SOURCE);
@@ -279,7 +284,7 @@ struct Fixture {
     }
 
     Color Run(const Words& scene,float z=20,bool spec=false,int moving=0,unsigned paths=6,
-              unsigned stride=2,bool projection=false) {
+              unsigned stride=2,bool projection=false,Plane plane=Plane::Front,float jitter=0) {
         Check(allocator->Reset());
         Check(cmd->Reset(allocator.Get(),pipeline.Get()));
         auto tree=Upload(scene);
@@ -290,7 +295,17 @@ struct Fixture {
             skin=Upload(mesh);
         }
         const float nearPlane=projection?1.2f:1.8f, ratio=nearPlane/(projection?12000.f:22500.f);
-        auto data=Upload(Words(16*64,Bits((nearPlane/z-ratio)/(1.f-ratio))));
+        Words depths(16*64,Bits((nearPlane/z-ratio)/(1.f-ratio)));
+        if (plane!=Plane::Front) {
+            // Turn the camera parallel to the triangle at world Z=20, one
+            // unit above it. Rasterize its reversed depth at the shifted
+            // pixel centers for the fixture's 16x16 viewport and scale 4.
+            for (int y=0;y<16;++y) for (int x=0;x<16;++x) {
+                const float invZ=((plane==Plane::Floor ? y : x)+.5f-jitter-8.f)/32.f;
+                depths[64*y+x]=Bits(invZ>0 ? (nearPlane*invZ-ratio)/(1.f-ratio) : 0.f);
+            }
+        }
+        auto data=Upload(depths);
         auto depth=Resource(16,16,DXGI_FORMAT_R32_FLOAT,D3D12_HEAP_TYPE_DEFAULT,D3D12_RESOURCE_STATE_COPY_DEST);
         auto light=Resource(8,8,DXGI_FORMAT_R32G32B32A32_FLOAT,D3D12_HEAP_TYPE_DEFAULT,D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
         auto readback=Resource(8*256,1,DXGI_FORMAT_UNKNOWN,D3D12_HEAP_TYPE_READBACK,D3D12_RESOURCE_STATE_COPY_DEST);
@@ -346,16 +361,24 @@ struct Fixture {
         auto* h=heap.Get();
         cmd->SetDescriptorHeaps(1,&h);
         cmd->SetComputeRootSignature(root.Get());
-        uint32_t p[40]{16,16,Bits(4),Bits(4)};
-        p[15]=spec; p[16]=p[17]=paths;
-        p[18]=stride;
+        WorldLightingParams p{16,16,4,4};
+        p.reflections=spec; p.paths=p.world_paths=paths;
+        p.light_step=stride;
         if (projection) {
-            p[23]=Bits(nearPlane/(1.f-ratio));
-            p[35]=Bits(ratio/(1.f-ratio));
+            p.eye[3]=nearPlane/(1.f-ratio);
+            p.axisZ[3]=ratio/(1.f-ratio);
         }
-        p[24]=p[29]=p[34]=Bits(1);
-        p[27]=moving==2?78:moving?77:0;
-        cmd->SetComputeRoot32BitConstants(0,40,p,0);
+        if (plane==Plane::Front) {
+            p.axisX[0]=p.axisY[1]=p.axisZ[2]=1;
+        } else {
+            const bool floor=plane==Plane::Floor;
+            p.eye[2]=19;
+            p.axisX[floor?0:2]=p.axisY[floor?2:1]=1;
+            p.axisZ[floor?1:0]=-1;
+        }
+        p.SetJitter(plane==Plane::Wall?jitter:0,plane==Plane::Floor?jitter:0);
+        p.axisX[3]=std::bit_cast<float>(moving==2?78u:moving?77u:0u);
+        cmd->SetComputeRoot32BitConstants(0,kWorldLightingWords,&p,0);
         auto gpu=heap->GetGPUDescriptorHandleForHeapStart();
         for (UINT i=0;i<(dxr?7u:6u);++i,gpu.ptr+=pitch) cmd->SetComputeRootDescriptorTable(i+1,gpu);
         cmd->Dispatch(1,1,1);
@@ -396,6 +419,20 @@ int main(int argc,char** argv) try {
         } else throw std::runtime_error("Usage: [--warp | [--dxr] [--adapter N]]");
     }
     Require(!warp || (!dxr && adapter<0),"Use --warp alone");
+    // A depth lookup for the reconstructed point must return to the same
+    // pixel center, including at the native 4K resolution.
+    for (unsigned scale : {1u,2u,3u}) {
+        WorldLightingParams p{1280*scale,720*scale,1.07f,1.90f};
+        p.SetJitter(-.4375f,.375f);
+        for (unsigned i=0;i<2;++i) {
+            const float size=float(i?p.h:p.w), pixel=i?369.f*scale:881.f*scale;
+            const float projection=i?p.sy:p.sx;
+            const float ray=((pixel+p.pixel_center[i])/size*2-1)/projection;
+            const float sample=(p.uv_center[i]+.5f*projection*ray)*size;
+            Require(std::abs(sample-(pixel+.5f))<.001f,"Jittered depth projection drift");
+        }
+    }
+
     Fixture gpu(warp,dxr,adapter);
     auto front=Scene(false);
     auto direct=gpu.Run(front);
@@ -418,6 +455,14 @@ int main(int argc,char** argv) try {
     Require(clipped[3]<0 && clipped[1]==0,"Clipped attachment displaced the camera hit");
     auto resampled=gpu.Run(front,20,false,0,6,6,true);
     Require(resampled[0]>.01f && std::abs(resampled[3]+20.f)<.01f,"Projection or lighting stride");
+    // A hit at a shallow angle must stay relit across AA phases, without
+    // relaxing the tolerance that protects closer raster-only surfaces.
+    for (auto plane : {Plane::Wall,Plane::Floor}) {
+        for (float shift : {0.f,-.4375f,.375f}) {
+            const auto hit=gpu.Run(front,20,false,0,6,6,true,plane,shift);
+            Require(hit[3]<0 && hit[0]>0,"Jitter switched a grazing surface to raster lighting");
+        }
+    }
     Require(gpu.Run(front)==direct,"Non-deterministic output");
     gpu.CheckMaterial(2);
     gpu.CheckMaterial(4);

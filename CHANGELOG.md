@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Fixed a repeating flash on distant surfaces such as the road in Chinatown
+  when using Full path tracing with temporal anti-aliasing or DLAA on
+  DirectX 12. Lighting now follows the same subpixel offsets as scene depth.
+  No settings changes are needed.
+
 ## 0.15.1 (pre-release)
 
 - Fixed flat, soft surfaces with **Path tracing > Full** on DirectX 12.
