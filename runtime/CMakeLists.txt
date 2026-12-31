@@ -70,7 +70,10 @@ foreach(generated_source IN LISTS GENERATED_SOURCES)
     endif()
 endforeach()
 target_link_options(TheDarkness PRIVATE "/MAP:${CMAKE_CURRENT_BINARY_DIR}/TheDarkness.map")
-target_link_libraries(TheDarkness PRIVATE XenonUtils bcrypt winmm tomlplusplus::tomlplusplus)
+# The game process uses C++17 (including its UTF-8 filesystem convention).
+# Keep the bounded, on-demand lighting builder isolated in a C++20 library.
+add_subdirectory(lighting)
+target_link_libraries(TheDarkness PRIVATE EstacadoLighting XenonUtils bcrypt winmm tomlplusplus::tomlplusplus)
 
 # The lightweight native settings front end never starts guest execution. It
 # delegates all writes to TheDarkness.exe's already-verified, single-writer,

@@ -7,6 +7,8 @@ using RuntimeMmioWrite32 = void (*)(void* context, uint32_t address, uint32_t va
 
 bool RegisterRuntimeMmioRange(uint32_t first, uint32_t last, void* context,
                               RuntimeMmioRead32 read, RuntimeMmioWrite32 write);
+// Unregister after all guest threads using this context have stopped.
+void UnregisterRuntimeMmioContext(void* context);
 void ResetRuntimeMmioRangesForTests();
 bool IsRuntimeMmioAddress(uint32_t address);
 

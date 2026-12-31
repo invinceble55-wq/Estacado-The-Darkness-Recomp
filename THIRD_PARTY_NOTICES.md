@@ -40,10 +40,31 @@ The LGPL components are used unmodified. Their complete source is available
 at the locations above (and from their upstream projects); the release
 package points to the exact revisions.
 
-Tools used only at build time and never shipped: the binutils PowerPC
-disassembler (GPL-2.0-or-later, in XenonRecomp and ReXGlue `thirdparty/disasm`),
-CLI11, inja, Catch2, glslang, SPIRV tools and headers, Vulkan headers, volk
-and VMA (their own permissive licences).
+## Vulkan and native Linux
+
+Vulkan builds use the ReXGlue Vulkan backend and the components below.
+See the package's licence texts and the corresponding submodules under
+`external/ReXGlue/thirdparty` for authors and copyright notices.
+
+| Component | Source directory | Licence |
+| --- | --- | --- |
+| Vulkan Headers | `vulkan-headers` | Apache-2.0 or MIT as indicated upstream |
+| Vulkan Memory Allocator | `vulkan-memory-allocator` | MIT |
+| volk | `volk` | MIT |
+| SPIRV-Tools | `spirv-tools` | Apache-2.0 |
+| SPIRV-Headers | `spirv-headers` | MIT, with exceptions listed in the upstream LICENSE |
+| glslang | `glslang` | See the upstream LICENSE.txt for the individual components |
+
+The native Linux equivalents of `TheDarkness.exe`, `rexruntime.dll`
+and `rexgpu-xenos.dll` are `estacado`, `librexruntime.so` and
+`librexgpu-xenos.so`. The Linux player also uses `libestacado-lzx.so`
+for the libmspack LZX decoder. The native archive has no Windows settings
+launcher, Streamline or vendor upscaling libraries.
+
+Build tools include the binutils PowerPC disassembler (GPL-2.0-or-later,
+in XenonRecomp and ReXGlue `thirdparty/disasm`), CLI11, inja and Catch2.
+
+## Windows graphics components
 
 AMD, FidelityFX and FSR are trademarks of Advanced Micro Devices, Inc. Intel and XeSS are trademarks of Intel Corporation.
 Packages with Frame Generation also ship the unmodified NVIDIA Streamline
@@ -83,3 +104,19 @@ AUTHORS  OR COPYRIGHT  HOLDERS  BE  LIABLE FOR  ANY  CLAIM,  DAMAGES OR  OTHER
 LIABILITY, WHETHER IN AN ACTION OF  CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE  OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+## TinySHA1
+
+Copyright (c) 2012-22 SAURAV MOHAPATRA <mohaps@gmail.com>
+
+Permission to use, copy, modify, and distribute this software for any
+purpose with or without fee is hereby granted, provided that the above
+copyright notice and this permission notice appear in all copies.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.

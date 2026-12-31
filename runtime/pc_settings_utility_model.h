@@ -68,9 +68,11 @@ std::wstring BuildPcConfigInspectionCommandLine(
     const std::filesystem::path& runtimeExecutable,
     const std::filesystem::path& configPath);
 std::wstring BuildPcDefaultLaunchCommandLine(
-    const std::filesystem::path& runtimeExecutable);
+    const std::filesystem::path& runtimeExecutable,
+    const std::filesystem::path& gameExecutable = {});
 std::wstring BuildPcSafeModeLaunchCommandLine(
-    const std::filesystem::path& runtimeExecutable);
+    const std::filesystem::path& runtimeExecutable,
+    const std::filesystem::path& gameExecutable = {});
 
 // Parses only the runtime's stable PC_CONFIG_ENTRY_* inspection contract.
 // Percent decoding is strict; malformed or incomplete entries are omitted.

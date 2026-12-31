@@ -1,0 +1,316 @@
+// Direct3D 12 smoke test for the actual embedded program. No title files
+// or desktop window required. Use a known surface, a light, a second surface
+// behind the camera, and one moving triangle with a synthetic BC1 texture.
+#include <windows.h>
+#include <d3d12.h>
+#include <dxgi1_6.h>
+#include <wrl/client.h>
+#include <array>
+#include <cstdio>
+#include <stdexcept>
+#include <cstring>
+#include <charconv>
+#include <cmath>
+#include "world_scene.h"
+#include "world_skin_layout.h"
+#include "world_skin_lights.h"
+#include "ray_world_cs.h"
+#include "ray_world_dxr_cs.h"
+#include "world_dxr.h"
+using rex::graphics::d3d12::WorldDxr;
+
+using Microsoft::WRL::ComPtr;
+using Words = std::vector<uint32_t>;
+using Color = std::array<float,4>;
+
+static void Check(HRESULT hr) {
+    if (FAILED(hr)) {
+        std::fprintf(stderr,"HRESULT %08lx\n",hr);
+        throw std::runtime_error("D3D12 call failed");
+    }
+}
+static void Require(bool test, const char* message) {
+    if (!test) throw std::runtime_error(message);
+}
+static uint32_t Bits(float f) { return std::bit_cast<uint32_t>(f); }
+static void Append(Words& words,std::initializer_list<float> values) {
+    for (float x:values) words.push_back(Bits(x));
+}
+
+static Words Scene(bool back, bool cutout=false) {
+    const unsigned n=back?2u:1u;
+    Words w{0x39485642u,1,n,1};
+    Append(w,{-120,-120,back?-20.f:20.f}); w.push_back(1);
+    Append(w,{200,200,20}); w.push_back(n);
+    Append(w,{-120,-120,20,320,0,0,0,320,0});
+    if (back) Append(w,{-120,-120,-20,320,0,0,0,320,0});
+    w.insert(w.end(),n,1); // emitter ids
+    Append(w,{12,0,0,80,1,1,1,0});
+    w.insert(w.end(),n,0); // no fallback albedo
+    w.insert(w.end(),8,0); // octant orders
+    w.push_back(n);
+    for (unsigned i=1;i<=n;++i) {
+        w.push_back(cutout && i==1 ? 0x80000001u : i);
+        w.insert(w.end(),8,0);
+    }
+    w.insert(w.end(),65536,cutout ? 0xffff0000u : 0x00ff0000u);
+    if (back) w.insert(w.end(),65536,0x00ff00ffu);
+    Require(rex::graphics::d3d12::PrepareWorld(w),"Synthetic BVH rejected");
+    return w;
+}
+
+static Words Moving(int kind,bool dxr) {
+    Words w{77,0,dxr ? 0u : 1u,1};
+    float x=(kind==1 || kind==2)?4.f:-8.f;
+    if (!dxr) {
+        Append(w,{x,-8,10}); w.push_back(1);
+        Append(w,{x+24,16,10}); w.push_back(1);
+    }
+    Append(w,{x,-8,10,x+24,-8,10,x,16,10}); w.push_back(0);
+    using namespace rex::graphics::d3d12::world_skin;
+    // Exercise the final draw slot: an accidental two-slot mask, wrong
+    // tint offset or stale light-list layout must fail the material test.
+    constexpr uint32_t slot=kSlots-1;
+    constexpr uint32_t layout=kTag|(slot<<25)|0x00110000; // BC1, 128 by 128
+    static_assert(Slot(layout)==slot);
+    w.push_back(layout|1); w.insert(w.end(),6,0);
+    w.insert(w.end(),slot*4,0);
+    w.push_back(layout); Append(w,{1,1,1});
+    w.insert(w.end(),slot*(1+kLightLimit),0);
+    w.push_back(1); w.push_back(1); // one in-range light
+    w.resize(kPageBytes/4);
+    w[(kGeometryBytes+slot*kSlotBytes)/4]=kind==4 ? 0x0004 : 0xe007; // half/full green, swapped bytes
+    return w;
+}
+
+struct Fixture {
+    ComPtr<ID3D12Device> device;
+    ComPtr<ID3D12CommandQueue> queue;
+    ComPtr<ID3D12CommandAllocator> allocator;
+    ComPtr<ID3D12GraphicsCommandList> cmd;
+    ComPtr<ID3D12RootSignature> root;
+    ComPtr<ID3D12PipelineState> pipeline;
+    ComPtr<ID3D12DescriptorHeap> heap;
+    ComPtr<ID3D12Fence> fence;
+    UINT pitch=0;
+    UINT64 id=0;
+
+    const bool dxr;
+    explicit Fixture(bool warp, bool hardware, int index) : dxr(hardware) {
+        ComPtr<IDXGIAdapter> adapter;
+        if (warp || index >= 0) {
+            ComPtr<IDXGIFactory4> factory;
+            Check(CreateDXGIFactory1(IID_PPV_ARGS(&factory)));
+            if (warp) Check(factory->EnumWarpAdapter(IID_PPV_ARGS(&adapter)));
+            else Check(factory->EnumAdapters(static_cast<UINT>(index), adapter.GetAddressOf()));
+            DXGI_ADAPTER_DESC desc{};
+            Check(adapter->GetDesc(&desc));
+            std::printf("Adapter %d vendor=%04x device=%04x\n",index,desc.VendorId,desc.DeviceId);
+        }
+        Check(D3D12CreateDevice(adapter.Get(),D3D_FEATURE_LEVEL_11_0,IID_PPV_ARGS(&device)));
+        D3D12_COMMAND_QUEUE_DESC q{};
+        Check(device->CreateCommandQueue(&q,IID_PPV_ARGS(&queue)));
+        Check(device->CreateCommandAllocator(q.Type,IID_PPV_ARGS(&allocator)));
+        Check(device->CreateCommandList(0,q.Type,allocator.Get(),nullptr,IID_PPV_ARGS(&cmd)));
+        Check(cmd->Close());
+        if (dxr) Require(WorldDxr::Supported(device.Get(),cmd.Get()),"Device requires DXR 1.1");
+        Check(device->CreateFence(0,D3D12_FENCE_FLAG_NONE,IID_PPV_ARGS(&fence)));
+        D3D12_DESCRIPTOR_HEAP_DESC hd{D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV,7,
+            D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE};
+        Check(device->CreateDescriptorHeap(&hd,IID_PPV_ARGS(&heap)));
+        pitch=device->GetDescriptorHandleIncrementSize(hd.Type);
+        D3D12_ROOT_PARAMETER param[8]{};
+        param[0].ParameterType=D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS;
+        param[0].Constants={0,0,40};
+        D3D12_DESCRIPTOR_RANGE ranges[7]{};
+        for (UINT i=0;i<(dxr?7u:6u);++i) {
+            ranges[i]={i==5 ? D3D12_DESCRIPTOR_RANGE_TYPE_UAV : D3D12_DESCRIPTOR_RANGE_TYPE_SRV,
+                       1,i==5 ? 0 : i==6 ? 5 : i,0,0};
+            param[i+1].DescriptorTable={1,&ranges[i]};
+        }
+        D3D12_ROOT_SIGNATURE_DESC rs{dxr?8u:7u,param};
+        ComPtr<ID3DBlob> blob,error;
+        Check(D3D12SerializeRootSignature(&rs,D3D_ROOT_SIGNATURE_VERSION_1,&blob,&error));
+        Check(device->CreateRootSignature(0,blob->GetBufferPointer(),blob->GetBufferSize(),IID_PPV_ARGS(&root)));
+        D3D12_COMPUTE_PIPELINE_STATE_DESC ps{};
+        ps.pRootSignature=root.Get();
+        if (dxr) ps.CS={ray_world_dxr_cs,sizeof(ray_world_dxr_cs)};
+        else ps.CS={ray_world_cs,sizeof(ray_world_cs)};
+        Check(device->CreateComputePipelineState(&ps,IID_PPV_ARGS(&pipeline)));
+    }
+    ComPtr<ID3D12Resource> Resource(UINT width,UINT height,DXGI_FORMAT fmt,
+                                    D3D12_HEAP_TYPE type,D3D12_RESOURCE_STATES state) {
+        D3D12_HEAP_PROPERTIES prop{};
+        prop.Type=type;
+        D3D12_RESOURCE_DESC d{};
+        d.Dimension=fmt ? D3D12_RESOURCE_DIMENSION_TEXTURE2D : D3D12_RESOURCE_DIMENSION_BUFFER;
+        d.Width=width;
+        d.Height=height;
+        d.DepthOrArraySize=d.MipLevels=d.SampleDesc.Count=1;
+        d.Format=fmt;
+        if (!fmt) d.Layout=D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
+        if (state==D3D12_RESOURCE_STATE_UNORDERED_ACCESS) d.Flags=D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS;
+        ComPtr<ID3D12Resource> resource;
+        Check(device->CreateCommittedResource(&prop,D3D12_HEAP_FLAG_NONE,&d,state,nullptr,IID_PPV_ARGS(&resource)));
+        return resource;
+    }
+    ComPtr<ID3D12Resource> Upload(const Words& data) {
+        const auto size=UINT(data.size()*4);
+        auto buffer=Resource(size,1,DXGI_FORMAT_UNKNOWN,D3D12_HEAP_TYPE_UPLOAD,D3D12_RESOURCE_STATE_GENERIC_READ);
+        void* dst=nullptr;
+        D3D12_RANGE zero{};
+        Check(buffer->Map(0,&zero,&dst)); std::memcpy(dst,data.data(),size); buffer->Unmap(0,nullptr);
+        return buffer;
+    }
+    void Barrier(ID3D12Resource* r,D3D12_RESOURCE_STATES from,D3D12_RESOURCE_STATES to) {
+        D3D12_RESOURCE_BARRIER b{};
+        b.Transition={r,0,from,to};
+        cmd->ResourceBarrier(1,&b);
+    }
+    Color Run(const Words& scene,float z=20,bool spec=false,int moving=0,unsigned paths=6,
+              unsigned stride=2,bool projection=false) {
+        Check(allocator->Reset());
+        Check(cmd->Reset(allocator.Get(),pipeline.Get()));
+        auto tree=Upload(scene);
+        ComPtr<ID3D12Resource> skin;
+        Words mesh;
+        if (moving) {
+            mesh=Moving(moving,dxr);
+            skin=Upload(mesh);
+        }
+        const float nearPlane=projection?1.2f:1.8f, ratio=nearPlane/(projection?12000.f:22500.f);
+        auto data=Upload(Words(16*64,Bits((nearPlane/z-ratio)/(1.f-ratio))));
+        auto depth=Resource(16,16,DXGI_FORMAT_R32_FLOAT,D3D12_HEAP_TYPE_DEFAULT,D3D12_RESOURCE_STATE_COPY_DEST);
+        auto light=Resource(8,8,DXGI_FORMAT_R32G32B32A32_FLOAT,D3D12_HEAP_TYPE_DEFAULT,D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+        auto readback=Resource(8*256,1,DXGI_FORMAT_UNKNOWN,D3D12_HEAP_TYPE_READBACK,D3D12_RESOURCE_STATE_COPY_DEST);
+        D3D12_TEXTURE_COPY_LOCATION src{},dst{};
+        src.pResource=data.Get();
+        src.Type=D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT;
+        src.PlacedFootprint={0,{DXGI_FORMAT_R32_FLOAT,16,16,1,256}};
+        dst.pResource=depth.Get();
+        cmd->CopyTextureRegion(&dst,0,0,0,&src,nullptr);
+        Barrier(depth.Get(),D3D12_RESOURCE_STATE_COPY_DEST,D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+        auto cpu=heap->GetCPUDescriptorHandleForHeapStart();
+        for (UINT i=0;i<5;++i,cpu.ptr+=pitch) {
+            D3D12_SHADER_RESOURCE_VIEW_DESC d{};
+            d.Shader4ComponentMapping=D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
+            ID3D12Resource* r=nullptr;
+            if (i<3) {
+                d.ViewDimension=D3D12_SRV_DIMENSION_TEXTURE2D;
+                d.Texture2D.MipLevels=1;
+                d.Format=i==0?DXGI_FORMAT_R16G16B16A16_UNORM:i==1?DXGI_FORMAT_R32_FLOAT:DXGI_FORMAT_R32_UINT;
+                if (i==1) r=depth.Get();
+            } else {
+                d.ViewDimension=D3D12_SRV_DIMENSION_BUFFER;
+                d.Buffer.Flags=D3D12_BUFFER_SRV_FLAG_RAW;
+                d.Format=DXGI_FORMAT_R32_TYPELESS;
+                r=i==3?tree.Get():skin.Get();
+                d.Buffer.NumElements=r?UINT(r->GetDesc().Width/4):4;
+            }
+            device->CreateShaderResourceView(r,&d,cpu);
+        }
+        device->CreateUnorderedAccessView(light.Get(),nullptr,nullptr,cpu);
+        WorldDxr acceleration;
+        std::array<ComPtr<ID3D12Resource>,2> uploads;
+        unsigned used=0;
+        if (dxr) {
+            Require(acceleration.Initialize(device.Get(),scene),"Could not allocate DXR scene");
+            WorldDxr::Job job;
+            auto allocate=[&](size_t size, D3D12_GPU_VIRTUAL_ADDRESS& address) {
+                auto& r=uploads.at(used++);
+                r=Resource(UINT(size),1,DXGI_FORMAT_UNKNOWN,D3D12_HEAP_TYPE_UPLOAD,
+                           D3D12_RESOURCE_STATE_GENERIC_READ);
+                address=r->GetGPUVirtualAddress();
+                void* ptr=nullptr;
+                D3D12_RANGE none{};
+                Check(r->Map(0,&none,&ptr));
+                return static_cast<uint8_t*>(ptr);
+            };
+            Require(acceleration.Prepare(job,mesh,allocate),"Could not prepare DXR scene");
+            for (unsigned i=0;i<used;++i) uploads[i]->Unmap(0,nullptr);
+            WorldDxr::Record(&job,cmd.Get());
+            cpu.ptr+=pitch;
+            acceleration.WriteView(device.Get(),cpu);
+        }
+        auto* h=heap.Get();
+        cmd->SetDescriptorHeaps(1,&h);
+        cmd->SetComputeRootSignature(root.Get());
+        uint32_t p[40]{16,16,Bits(4),Bits(4)};
+        p[15]=spec; p[16]=p[17]=paths;
+        p[18]=stride;
+        if (projection) {
+            p[23]=Bits(nearPlane/(1.f-ratio));
+            p[35]=Bits(ratio/(1.f-ratio));
+        }
+        p[24]=p[29]=p[34]=Bits(1);
+        p[27]=moving==2?78:moving?77:0;
+        cmd->SetComputeRoot32BitConstants(0,40,p,0);
+        auto gpu=heap->GetGPUDescriptorHandleForHeapStart();
+        for (UINT i=0;i<(dxr?7u:6u);++i,gpu.ptr+=pitch) cmd->SetComputeRootDescriptorTable(i+1,gpu);
+        cmd->Dispatch(1,1,1);
+        Barrier(light.Get(),D3D12_RESOURCE_STATE_UNORDERED_ACCESS,D3D12_RESOURCE_STATE_COPY_SOURCE);
+        dst.pResource=light.Get();
+        src.pResource=readback.Get();
+        src.PlacedFootprint={0,{DXGI_FORMAT_R32G32B32A32_FLOAT,8,8,1,256}};
+        cmd->CopyTextureRegion(&src,0,0,0,&dst,nullptr);
+        Check(cmd->Close());
+        ID3D12CommandList* lists[]{cmd.Get()};
+        queue->ExecuteCommandLists(1,lists);
+        Check(queue->Signal(fence.Get(),++id));
+        Check(fence->SetEventOnCompletion(id,nullptr));
+        Check(device->GetDeviceRemovedReason());
+        void* mapped=nullptr;
+        Check(readback->Map(0,nullptr,&mapped));
+        Color out;
+        std::memcpy(out.data(),static_cast<char*>(mapped)+(256+16)*(8/stride),sizeof(out));
+        D3D12_RANGE noWrite{};
+        readback->Unmap(0,&noWrite);
+        std::printf("sample %llu: %.6f %.6f %.6f mask=%.2f\n",id,out[0],out[1],out[2],out[3]);
+        for (auto x:out) Require(std::isfinite(x),"Non-finite lighting");
+        return out;
+    }
+};
+
+int main(int argc,char** argv) try {
+    bool warp=false, dxr=false;
+    int adapter=-1;
+    for (int i=1;i<argc;++i) {
+        if (std::strcmp(argv[i],"--warp")==0) warp=true;
+        else if (std::strcmp(argv[i],"--dxr")==0) dxr=true;
+        else if (std::strcmp(argv[i],"--adapter")==0 && i+1<argc) {
+            const char* value=argv[++i];
+            const auto end=value+std::strlen(value);
+            auto [ptr,error]=std::from_chars(value,end,adapter);
+            Require(error==std::errc{} && ptr==end && adapter>=0,"Expected DXGI adapter number");
+        } else throw std::runtime_error("Usage: [--warp | [--dxr] [--adapter N]]");
+    }
+    Require(!warp || (!dxr && adapter<0),"Use --warp alone");
+    Fixture gpu(warp,dxr,adapter);
+    auto front=Scene(false);
+    auto direct=gpu.Run(front);
+    Require(direct[0]>.01f && direct[1]==0 && direct[2]==0 && direct[3]<0,"Direct lighting");
+    auto two=Scene(true);
+    auto bounced=gpu.Run(two);
+    Require(bounced[0]>direct[0] && bounced[2]==0,"Indirect light from offscreen geometry");
+    auto spec=gpu.Run(two,20,true);
+    Require(spec[2]>0,"Offscreen reflection");
+    Require(gpu.Run(front,10)[3]>0,"Nearer raster surface overwritten");
+    Require(gpu.Run(Scene(false,true))[3]>0,"Transparent cutout lit as opaque");
+    Require(gpu.Run(front,20,false,1)[0]==0,"Moving object did not shadow surface");
+    Require(gpu.Run(front,20,false,2)==direct,"Stale frame shadow");
+    auto moving=gpu.Run(front,10,false,3);
+    Require(moving[1]>.01f && moving[0]==0 && moving[2]==0 && moving[3]<0,"Moving BC1 material");
+    auto middle=gpu.Run(front,10,false,4);
+    const auto ratio=middle[1]/moving[1];
+    Require(ratio>.20f && ratio<.25f, "Moving material should use linear lighting");
+    auto clipped=gpu.Run(front,20,false,3);
+    Require(clipped[3]<0 && clipped[1]==0,"Clipped attachment displaced the camera hit");
+    auto resampled=gpu.Run(front,20,false,0,6,6,true);
+    Require(resampled[0]>.01f && std::abs(resampled[3]+20.f)<.01f,"Projection or lighting stride");
+    Require(gpu.Run(front)==direct,"Non-deterministic output");
+    std::puts("World lighting GPU checks passed");
+    return 0;
+} catch(const std::exception& e) {
+    std::fprintf(stderr,"%s\n",e.what());
+    return 1;
+}

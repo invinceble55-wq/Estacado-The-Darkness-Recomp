@@ -67,6 +67,12 @@ int main() {
               XenosZPDDeferredReports::SlotOverlaps(0x1000u, 0xc0000ffcu, 8) &&
               !XenosZPDDeferredReports::SlotOverlaps(0x1000u, 0xe0001040u, 4),
               "alias overlap must include both records but exclude the next slot");
+  ok &= Check(XenosZPDDeferredReports::PacketReadsSlot(0x40, 0xe000007c, 4) &&
+              !XenosZPDDeferredReports::PacketReadsSlot(0x40, 0xa0000080, 4) &&
+              !XenosZPDDeferredReports::PacketReadsSlot(0x40, 0x40, 0) &&
+              XenosZPDDeferredReports::PacketReadsSlot(0, 0x1ffffffc, 8) &&
+              XenosZPDDeferredReports::PacketReadsSlot(0, 0x100, uint64_t(1) << 32),
+              "packet read hazard missed an alias or wrapped a long read");
 
   XenosZPDReport::WriteReportDelta(&begin, &end, UINT32_MAX - 2, 20);
   ok &= Check(end.Total_A == UINT32_MAX && end.ZPass_A == UINT32_MAX,

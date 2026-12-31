@@ -28,6 +28,8 @@ struct RuntimeGraphicsHostInputState {
 };
 
 bool InitializeRuntimeGraphics(uint8_t* guest_virtual_base);
+void ConfigureRuntimeGraphicsWorld(const std::filesystem::path& gameRoot);
+void RuntimeGraphicsObserveWorldFile(const std::string& path) noexcept;
 void ConfigureRuntimeGraphicsPcConfig(
     const RuntimePcConfigSnapshot& config,
     const std::filesystem::path& asset_root);

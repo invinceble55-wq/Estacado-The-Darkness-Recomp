@@ -11,10 +11,22 @@
 #include <iomanip>
 #include <sstream>
 
+#if defined(_WIN32)
 #include <Windows.h>
+#else
+#include <cerrno>
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <sys/statvfs.h>
+#include <unistd.h>
+#endif
 
 struct GuestFileSystem::HostFile {
+#if defined(_WIN32)
     void* handle = INVALID_HANDLE_VALUE;
+#else
+    int handle = -1;
+#endif
     uint64_t size{};
     pc_options::Bytes menu;
     // The startup pack has recorded reads of the unextended menu. Make only
@@ -24,7 +36,11 @@ struct GuestFileSystem::HostFile {
     HostFile(const HostFile&) = delete;
     HostFile& operator=(const HostFile&) = delete;
     ~HostFile() {
+#if defined(_WIN32)
         if (handle != INVALID_HANDLE_VALUE) CloseHandle(static_cast<HANDLE>(handle));
+#else
+        if (handle >= 0) close(handle);
+#endif
     }
     // Positional I/O (OVERLAPPED offset on a synchronous handle): safe from
     // several threads at once, no shared file pointer.
@@ -44,12 +60,18 @@ struct GuestFileSystem::HostFile {
     }
     bool ReadDisk(uint64_t offset, uint8_t* destination, uint32_t count) const {
         while (count) {
+#if defined(_WIN32)
             OVERLAPPED at{};
             at.Offset = DWORD(offset);
             at.OffsetHigh = DWORD(offset >> 32);
             DWORD done{};
             if (!ReadFile(static_cast<HANDLE>(handle), destination, count, &done, &at) || !done)
                 return false;
+#else
+            const ssize_t done = pread(handle, destination, count, offset);
+            if (done < 0 && errno == EINTR) continue;
+            if (done <= 0) return false;
+#endif
             offset += done;
             destination += done;
             count -= done;
@@ -58,12 +80,18 @@ struct GuestFileSystem::HostFile {
     }
     bool WriteAt(uint64_t offset, const uint8_t* source, uint32_t count) const {
         while (count) {
+#if defined(_WIN32)
             OVERLAPPED at{};
             at.Offset = DWORD(offset);
             at.OffsetHigh = DWORD(offset >> 32);
             DWORD done{};
             if (!WriteFile(static_cast<HANDLE>(handle), source, count, &done, &at) || !done)
                 return false;
+#else
+            const ssize_t done = pwrite(handle, source, count, offset);
+            if (done < 0 && errno == EINTR) continue;
+            if (done <= 0) return false;
+#endif
             offset += done;
             source += done;
             count -= done;
@@ -88,12 +116,32 @@ bool EqualsIgnoreCase(const char* path, uint32_t length, const char* expected) {
     return true;
 }
 
+#if defined(_WIN32)
 uint64_t ToFileTime(const FILETIME& time) {
     return (uint64_t(time.dwHighDateTime) << 32) | time.dwLowDateTime;
+}
+#else
+uint64_t ToFileTime(const timespec& time) {
+    constexpr int64_t epochSeconds = 11644473600ll;
+    if (time.tv_sec < -epochSeconds) return 0;
+    return uint64_t(time.tv_sec + epochSeconds) * 10000000ull + time.tv_nsec / 100;
+}
+#endif
+
+// Preserve all filename bytes on Unix, including non-ASCII directory entries.
+// Only ASCII is folded when matching the title's case-insensitive paths.
+std::wstring GuestComponent(const std::filesystem::path& path) {
+#if defined(_WIN32)
+    return path.native();
+#else
+    const auto& bytes = path.native();
+    return std::wstring(bytes.begin(), bytes.end());
+#endif
 }
 
 bool ReadHostAttributes(const std::filesystem::path& hostPath, GuestFileAttributes* attributes,
                         pc_options::Bytes* menu = nullptr) {
+#if defined(_WIN32)
     WIN32_FILE_ATTRIBUTE_DATA data{};
     if (!GetFileAttributesExW(hostPath.c_str(), GetFileExInfoStandard, &data)) return false;
     attributes->creationTime = ToFileTime(data.ftCreationTime);
@@ -101,10 +149,22 @@ bool ReadHostAttributes(const std::filesystem::path& hostPath, GuestFileAttribut
     attributes->lastWriteTime = ToFileTime(data.ftLastWriteTime);
     attributes->changeTime = attributes->lastWriteTime;
     attributes->endOfFile = (uint64_t(data.nFileSizeHigh) << 32) | data.nFileSizeLow;
+    attributes->attributes = data.dwFileAttributes;
+#else
+    struct stat info{};
+    if (stat(hostPath.c_str(), &info) != 0 ||
+        (!S_ISREG(info.st_mode) && !S_ISDIR(info.st_mode))) return false;
+    attributes->creationTime = ToFileTime(info.st_ctim);
+    attributes->lastAccessTime = ToFileTime(info.st_atim);
+    attributes->lastWriteTime = ToFileTime(info.st_mtim);
+    attributes->changeTime = ToFileTime(info.st_ctim);
+    attributes->endOfFile = S_ISREG(info.st_mode) ? uint64_t(info.st_size) : 0;
+    attributes->attributes = S_ISDIR(info.st_mode) ? 0x10 : 0x20;
+#endif
     // Attribute queries, directory enumeration and positional reads must agree.
     if (attributes->endOfFile == pc_options::kSize &&
-        _wcsicmp(hostPath.filename().c_str(), L"CubeWnd.xcr") == 0 &&
-        _wcsicmp(hostPath.parent_path().filename().c_str(), L"Gui") == 0) {
+        darkness::xbox_path::EqualsAsciiCaseInsensitive(GuestComponent(hostPath.filename()), L"CubeWnd.xcr") &&
+        darkness::xbox_path::EqualsAsciiCaseInsensitive(GuestComponent(hostPath.parent_path().filename()), L"Gui")) {
         std::ifstream input(hostPath, std::ios::binary);
         pc_options::Bytes image(pc_options::kSize);
         if (input.read(reinterpret_cast<char*>(image.data()), image.size()) &&
@@ -120,7 +180,6 @@ bool ReadHostAttributes(const std::filesystem::path& hostPath, GuestFileAttribut
     // extracted host directory exposes no Xbox allocation-unit metadata, so
     // retain the conservative, observable file length instead of inventing it.
     attributes->allocationSize = attributes->endOfFile;
-    attributes->attributes = data.dwFileAttributes;
     return true;
 }
 
@@ -149,12 +208,17 @@ bool IsGuestGamePath(const std::string& path, std::filesystem::path* relative) {
 
 bool EqualPathComponent(const std::filesystem::path& left,
                         const std::filesystem::path& right) {
+#if defined(_WIN32)
     // Case-insensitive like NTFS names, and wide: the saves live under the
     // user's profile, whose name may be beyond the system code page.
     const std::wstring& leftText = left.native();
     const std::wstring& rightText = right.native();
     return CompareStringOrdinal(leftText.c_str(), int(leftText.size()), rightText.c_str(),
                                 int(rightText.size()), TRUE) == CSTR_EQUAL;
+#else
+    // Containment is checked against canonical host paths, never folded.
+    return left == right;
+#endif
 }
 
 bool IsPathWithin(const std::filesystem::path& root,
@@ -206,11 +270,11 @@ bool ResolveCaseInsensitiveContainedPath(
         for (std::filesystem::directory_iterator it(current, error), end;
              !error && it != end; it.increment(error)) {
             entries.push_back(it->path());
-            names.push_back(it->path().filename().wstring());
+            names.push_back(GuestComponent(it->path().filename()));
         }
         if (error) return false;
         const auto match = darkness::xbox_path::SelectUniqueComponent(
-            names, components[componentIndex].wstring());
+            names, GuestComponent(components[componentIndex]));
         if (match.ambiguous) return false;
         if (match.found) {
             current = entries[match.index];
@@ -368,12 +432,19 @@ std::filesystem::path GuestPortableContentDeviceRoot() {
         std::lock_guard<std::mutex> lock(portableContentRootMutex);
         if (!portableContentRootOverride.empty()) return portableContentRootOverride;
     }
+#if defined(_WIN32)
     std::vector<wchar_t> modulePath(32768);
     const DWORD length = GetModuleFileNameW(nullptr, modulePath.data(),
                                             static_cast<DWORD>(modulePath.size()));
     if (!length || length >= modulePath.size()) return {};
     return std::filesystem::path(std::wstring(modulePath.data(), length)).parent_path() /
            L"runtime_data" / L"content";
+#else
+    std::error_code error;
+    const auto module = std::filesystem::read_symlink("/proc/self/exe", error);
+    if (error || !module.is_absolute()) return {};
+    return module.parent_path() / "runtime_data" / "content";
+#endif
 }
 
 void ConfigureGuestPortableContentDeviceRoot(const std::filesystem::path& root) {
@@ -810,6 +881,7 @@ GuestFileOpenResult GuestFileSystem::CreateOrOpenGameFile(
     // and several open archives exhaust memory (#25).
     const bool hostWritable = hostMounted && writeRequested;
     auto file = std::make_shared<HostFile>();
+#if defined(_WIN32)
     file->handle = CreateFileW(hostPath.c_str(),
         GENERIC_READ | (hostWritable ? GENERIC_WRITE : 0),
         FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
@@ -822,8 +894,19 @@ GuestFileOpenResult GuestFileSystem::CreateOrOpenGameFile(
         return result;
     }
     file->size = uint64_t(hostSize.QuadPart);
+#else
+    file->handle = open(hostPath.c_str(), (hostWritable ? O_RDWR : O_RDONLY) |
+                        O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK);
+    struct stat info{};
+    if (file->handle < 0 || fstat(file->handle, &info) != 0 || !S_ISREG(info.st_mode) ||
+        info.st_size < 0 || uint64_t(info.st_size) > UINT32_MAX) {
+        result.status = GuestFileOpenStatus::AccessDenied;
+        return result;
+    }
+    file->size = uint64_t(info.st_size);
+#endif
     if (!hostMounted && file->size == 1446896 &&
-        _wcsicmp(hostPath.filename().c_str(), L"GameContext_Create.xdf") == 0) {
+        darkness::xbox_path::EqualsAsciiCaseInsensitive(GuestComponent(hostPath.filename()), L"GameContext_Create.xdf")) {
         constexpr char name[] = "gui\\cubewnd.xcr";
         std::array<uint8_t, 1024> prefix{};
         if (file->ReadDisk(0, prefix.data(), uint32_t(prefix.size())) &&
@@ -1032,11 +1115,15 @@ GuestFileWriteResult GuestFileSystem::SetOpenFileLength(uint32_t handle, uint64_
         return GuestFileWriteResult::AccessDenied;
 
     HostFile& host = *file->second.file;
+#if defined(_WIN32)
     LARGE_INTEGER end{};
     end.QuadPart = LONGLONG(length);
     if (!SetFilePointerEx(static_cast<HANDLE>(host.handle), end, nullptr, FILE_BEGIN) ||
         !SetEndOfFile(static_cast<HANDLE>(host.handle)))
         return GuestFileWriteResult::AccessDenied;
+#else
+    if (ftruncate(host.handle, length) != 0) return GuestFileWriteResult::AccessDenied;
+#endif
     host.size = length;
     ReadHostAttributes(file->second.hostPath, &file->second.attributes);
     return GuestFileWriteResult::Success;
@@ -1082,6 +1169,7 @@ bool GuestFileSystem::QueryVolumeSize(uint32_t handle, GuestVolumeSizeInformatio
             gameDirectoryHandles_.find(handle) == gameDirectoryHandles_.end()) return false;
         root = gameRoot_;
     }
+#if defined(_WIN32)
     DWORD sectorsPerCluster{};
     DWORD bytesPerSector{};
     DWORD freeClusters{};
@@ -1094,6 +1182,15 @@ bool GuestFileSystem::QueryVolumeSize(uint32_t handle, GuestVolumeSizeInformatio
     information->availableAllocationUnits = freeClusters;
     information->sectorsPerAllocationUnit = sectorsPerCluster;
     information->bytesPerSector = bytesPerSector;
+#else
+    struct statvfs volume{};
+    if (statvfs(root.c_str(), &volume) != 0 || !volume.f_frsize ||
+        volume.f_frsize % 512 != 0) return false;
+    information->totalAllocationUnits = volume.f_blocks;
+    information->availableAllocationUnits = volume.f_bavail;
+    information->sectorsPerAllocationUnit = volume.f_frsize / 512;
+    information->bytesPerSector = 512;
+#endif
     return true;
 }
 
@@ -1155,6 +1252,7 @@ GuestFileWriteResult GuestFileSystem::Flush(uint32_t handle) {
     // write access and issue the synchronous stable-storage flush required by
     // NtFlushBuffersFile.
     if (!file->second.writable) return GuestFileWriteResult::Success;
+#if defined(_WIN32)
     const HANDLE hostFile = CreateFileW(
         file->second.hostPath.c_str(), GENERIC_WRITE,
         FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
@@ -1162,6 +1260,11 @@ GuestFileWriteResult GuestFileSystem::Flush(uint32_t handle) {
     if (hostFile == INVALID_HANDLE_VALUE) return GuestFileWriteResult::AccessDenied;
     const bool flushed = FlushFileBuffers(hostFile) != FALSE;
     CloseHandle(hostFile);
+#else
+    int status;
+    do { status = fsync(file->second.file->handle); } while (status < 0 && errno == EINTR);
+    const bool flushed = status == 0;
+#endif
     return flushed ? GuestFileWriteResult::Success : GuestFileWriteResult::AccessDenied;
 }
 

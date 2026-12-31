@@ -1,0 +1,8 @@
+file(STRINGS "${REPORT}" imports)
+file(WRITE "${OUTPUT}" "#include \"ppc_recomp_shared.h\"\n[[noreturn]] void Missing(const char*, PPCContext&);\n")
+foreach(name IN LISTS imports)
+    if(NOT name MATCHES "^[a-zA-Z0-9_]+$")
+        message(FATAL_ERROR "Unexpected import symbol")
+    endif()
+    file(APPEND "${OUTPUT}" "PPC_FUNC(__imp__${name}) { Missing(\"${name}\", ctx); }\n")
+endforeach()

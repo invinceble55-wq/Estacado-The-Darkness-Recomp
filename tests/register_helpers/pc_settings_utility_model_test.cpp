@@ -22,7 +22,16 @@ int main() {
     passed &= Check(std::string_view(SelectRenderer("vulkan", false)) == "d3d12" &&
                     std::string_view(SelectRenderer("auto", true)) == "d3d12" &&
                     std::string_view(SelectRenderer("vulkan", true)) == "vulkan",
-                    "Vulkan requires an explicit choice and a compatible DLL");
+                    "default graphics API and Vulkan plugin capability");
+    constexpr auto cpu = "llvmpipe (LLVM 20.1.2, 256 bits)";
+    passed &= Check(std::string_view(SelectRenderer("auto", true, cpu)) == "vulkan" &&
+                    std::string_view(SelectRenderer("auto", true, "llvmpipe")) == "vulkan" &&
+                    std::string_view(SelectRenderer("d3d12", true, cpu)) == "d3d12" &&
+                    std::string_view(SelectRenderer("auto", false, cpu)) == "d3d12" &&
+                    std::string_view(SelectRenderer("auto", true, "AMD Radeon Graphics")) == "d3d12" &&
+                    std::string_view(SelectRenderer("auto", true, "llvmpipe_test")) == "d3d12" &&
+                    std::string_view(SelectRenderer("vulkan", true, "AMD Radeon Graphics")) == "vulkan",
+                    "Wine software fallback respects hardware, explicit choices and plugin support");
     passed &= Check(!PcSettingsHavePendingChanges(false, 0), "saved unchanged state is not pending");
     passed &= Check(PcSettingsHavePendingChanges(true, 0), "profile-only selection must warn before discard");
     passed &= Check(PcSettingsHavePendingChanges(false, 1), "value-only edit remains pending");
@@ -206,6 +215,14 @@ int main() {
             L"C:\\The Darkness\\TheDarkness.exe") ==
             L"\"C:\\The Darkness\\TheDarkness.exe\" --preset original_720p",
         "safe-mode launch must select Original without editing persistent config");
+
+    const auto game = LR"(Z:\media\My drive\Jackie's game (日本語)\default.xex)";
+    passed &= Check(BuildPcDefaultLaunchCommandLine(LR"(C:\The Darkness\TheDarkness.exe)", game) ==
+                        LR"("C:\The Darkness\TheDarkness.exe" "Z:\media\My drive\Jackie's game (日本語)\default.xex")",
+                    "Play must pass the verified game path as one positional argument");
+    passed &= Check(BuildPcSafeModeLaunchCommandLine(LR"(C:\The Darkness\TheDarkness.exe)", game) ==
+                        LR"("C:\The Darkness\TheDarkness.exe" --preset original_720p "Z:\media\My drive\Jackie's game (日本語)\default.xex")",
+                    "Safe mode must use the same verified game as Play");
 
     const std::string inspection =
         "PC_CONFIG_ENTRY_0_KEY=output_resolution\r\n"

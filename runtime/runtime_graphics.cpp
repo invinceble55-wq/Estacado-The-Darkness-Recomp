@@ -1,6 +1,7 @@
 #include "runtime_button_prompts.h"
 #include "runtime_player_options.h"
 #include "runtime_graphics.h"
+#include "lighting/stream.h"
 #include "runtime_host_write_callbacks.h"
 #include "runtime_guest_physical_range.h"
 #include "runtime_graphics_pc_config.h"
@@ -202,6 +203,8 @@ struct GraphicsAdapter {
 };
 
 GraphicsAdapter adapter;
+darkness::lighting::Stream worldStream;
+std::filesystem::path worldSource;
 std::optional<RuntimeGraphicsPcConfig> graphics_pc_config;
 std::string graphics_cache_root_utf8;
 std::string graphics_screenshot_root_utf8;
@@ -634,6 +637,14 @@ void RuntimeWatchGpuTransformInputSource(uint32_t guestAddress) noexcept {
     }
 }
 
+void ConfigureRuntimeGraphicsWorld(const std::filesystem::path& gameRoot) {
+    worldSource=gameRoot;
+}
+
+void RuntimeGraphicsObserveWorldFile(const std::string& path) noexcept {
+    worldStream.Opened(path);
+}
+
 void ConfigureRuntimeGraphicsPcConfig(
     const RuntimePcConfigSnapshot& config,
     const std::filesystem::path& asset_root) {
@@ -797,17 +808,7 @@ bool InitializeRuntimeGraphics(uint8_t* guest_virtual_base) {
         uint64_t initialCaptureGeneration{};
         const bool manualCameraCapture = adapter.get_manual_capture &&
             adapter.get_manual_capture(adapter.gpu, &initialCaptureGeneration);
-        // Experimental VR in a headset (REX_DISPLAY_VR): the eyes get the
-        // headset's field of view on the GPU; the title's own view only
-        // decides what it draws, so it is widened to the maximum (less
-        // missing geometry at the edges when the head turns).
-        float gameplayFov = pcSettings.gameplay_fov_degrees;
-        if (const char* vr = std::getenv("REX_DISPLAY_VR");
-            vr && (std::string_view(vr) == "true" || std::string_view(vr) == "1")) {
-            gameplayFov = 120.0f;
-            std::cout << "PC_VR_CULLING_FOV degrees=120\n";
-        }
-        ConfigureRuntimeCamera(gameplayFov,
+        ConfigureRuntimeCamera(pcSettings.gameplay_fov_degrees,
                                pcSettings.trace_camera_state != 0,
                                manualCameraCapture);
         adapter.keyboard_mouse_user_index.store(
@@ -817,6 +818,18 @@ bool InitializeRuntimeGraphics(uint8_t* guest_virtual_base) {
         if (!RegisterRuntimeMmioRange(kXenosMmioFirst, kXenosMmioLast, &adapter,
                                       ReadGpuMmio, WriteGpuMmio)) {
             throw std::runtime_error("unable to register Xenos MMIO range");
+        }
+        if (std::string_view(player_options::renderer) == "d3d12") {
+            const auto publish = ResolveOptional<darkness::lighting::Publish>(
+                adapter.module, "rex_gpu_embedded_publish_world");
+            // Ask the initialized renderer whether it wants campaign data.
+            // Low, High, Off and Vulkan never start a geometry worker.
+            if (publish && publish(nullptr,0)) {
+                try { worldStream.Start(worldSource,publish); }
+                catch (const std::exception& error) {
+                    std::cerr << "WORLD_UNAVAILABLE " << error.what() << '\n';
+                }
+            }
         }
         adapter.active.store(true, std::memory_order_release);
         interrupt_delivery_count.store(0, std::memory_order_relaxed);
@@ -843,6 +856,7 @@ bool InitializeRuntimeGraphics(uint8_t* guest_virtual_base) {
 }
 
 void ShutdownRuntimeGraphics() noexcept {
+    worldStream.Stop();
     adapter.active.store(false, std::memory_order_release);
     adapter.xma_active.store(false, std::memory_order_release);
     adapter.keyboard_mouse_enabled.store(false, std::memory_order_release);

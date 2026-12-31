@@ -2,6 +2,7 @@
 
 #include <chrono>
 #include <condition_variable>
+#include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <mutex>
@@ -13,6 +14,7 @@ public:
     void Enter(uint8_t* base, uint32_t address, uint32_t guestThreadObject);
     bool TryEnter(uint8_t* base, uint32_t address, uint32_t guestThreadObject);
     void Leave(uint8_t* base, uint32_t address, uint32_t guestThreadObject);
+    void WakeAllWaiters();
     void ResetForTests();
 
 private:
@@ -23,6 +25,9 @@ private:
 };
 
 GuestCriticalSections& GetGuestCriticalSections();
+
+// Addresses must be validated dispatcher objects in strictly ascending order.
+bool TryWaitAllDispatchers(uint8_t* base, const uint32_t* addresses, std::size_t count);
 
 // Kernel dispatcher events embedded directly in title-owned guest objects.
 // These are addressed by X_KEVENT pointers, not by the handle table used by
@@ -38,6 +43,7 @@ public:
     void ResetForTests();
 
 private:
+    friend bool TryWaitAllDispatchers(uint8_t*, const uint32_t*, std::size_t);
     struct Event;
     std::shared_ptr<Event> FindOrCreate(uint8_t* base, uint32_t address);
     std::mutex mutex_;
@@ -59,6 +65,7 @@ public:
     void ResetForTests();
 
 private:
+    friend bool TryWaitAllDispatchers(uint8_t*, const uint32_t*, std::size_t);
     struct Semaphore;
     std::shared_ptr<Semaphore> FindOrCreate(uint8_t* base, uint32_t address);
     std::mutex mutex_;

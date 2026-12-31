@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.15.0 (pre-release)
+
+- Added an experimental native Linux x86-64 player with Vulkan, a game
+  folder picker, a separate save profile, gamepad and keyboard controls,
+  mouse aiming, resolution and frame limits. Use `--steam-deck` to request
+  1280×800 and a 40 FPS cap. The Proton package remains available.
+- Fixed a launch failure when the Windows player could not find the game
+  chosen in Settings under Proton (#46). Play and Safe mode now pass the
+  selected executable path. The Linux helper can show a desktop message
+  when the Proton runner or package files are missing.
+- Added **Path tracing (DirectX 12) > Full**. It builds scene data from the
+  player's own files for shadows, off-screen reflections and indirect light
+  with up to three bounces. DXR 1.1 acceleration and a compute fallback are
+  included. Lighting options remain off by default.
+- Improved Vulkan scheduling at 3× scale, high-resolution memory handling
+  on constrained drivers, multisample format checks and shader validation.
+- Fixed packed vertex decoding for animated geometry. Updated Russian
+  translations for graphics options.
+
 ## 0.14.0 (pre-release)
 
 - **Graphics Quality > Graphics API** now offers experimental Vulkan in the

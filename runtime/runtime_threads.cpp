@@ -7,7 +7,15 @@
 #include "runtime_sync.h"
 #include "runtime_fatal.h"
 
+#if defined(_WIN32) && defined(_MSC_VER)
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <Windows.h>
+#endif
+
 #include <atomic>
+#include <cstdio>
 #include <utility>
 #include <condition_variable>
 #include <cstring>
@@ -49,7 +57,8 @@ private:
     uint32_t object_{};
 };
 
-std::vector<std::thread> threads;
+using GuestWorker = std::pair<uint32_t, std::thread>;
+std::vector<GuestWorker> threads;
 struct GuestThreadStartGate {
     std::mutex mutex;
     std::condition_variable wake;
@@ -136,9 +145,11 @@ void PublishGuestWorkerBlocker(uint32_t threadId, uint32_t guestObject,
         }
     }
     std::cerr << "GUEST_THREAD_BLOCKER id=" << threadId << ' ' << error.what() << '\n';
+#if defined(_WIN32)
     RuntimeFatalRecordDetail("guest worker thread=" + std::to_string(threadId) + ' ' +
                              error.what());
     RuntimeFatalWriteDump("guest-worker-blocker");
+#endif
     // A worker is part of the same guest process. Once it reaches a real
     // blocker, stop all guest execution so a later failure cannot obscure it.
     RequestGuestRuntimeStop();
@@ -179,8 +190,12 @@ void RequestGuestRuntimeStop() {
             startGates.push_back(gate);
         }
     }
-    for (const auto& gate : startGates) gate->wake.notify_all();
+    for (const auto& gate : startGates) {
+        std::lock_guard<std::mutex> lock(gate->mutex);
+        gate->wake.notify_all();
+    }
     GetGuestObjects().WakeAllWaiters();
+    GetGuestCriticalSections().WakeAllWaiters();
     GetGuestDispatcherEvents().WakeAllWaiters();
     GetGuestDispatcherSemaphores().WakeAllWaiters();
     GetGuestDispatcherWaitCoordinator().WakeAll();
@@ -305,7 +320,7 @@ GuestThreadStartResult StartGuestThread(PPCContext& parentContext, uint8_t* base
         GetGuestObjects().SetThreadState(object.guestObject, GuestThreadState::Suspended);
     }
     std::lock_guard<std::mutex> lock(threads_mutex);
-    threads.emplace_back([=, keep = GuestWorkerReference(object.handle)] {
+    threads.emplace_back(threadId, [=, keep = GuestWorkerReference(object.handle)] {
         current_guest_object = object.guestObject;
         current_guest_thread_id = threadId;
         current_guest_handle = object.handle;
@@ -350,9 +365,13 @@ GuestThreadStartResult StartGuestThread(PPCContext& parentContext, uint8_t* base
                         << dispatch.address;
                 throw std::runtime_error(message.str());
             }
+#if defined(_WIN32)
             PPCFunc* startup = PPC_LOOKUP_FUNC(base, dispatch.address);
             if (!startup) throw std::runtime_error("guest thread startup has no generated function");
             startup(context, base);
+#else
+            RuntimeIndirectDispatch(context, base, dispatch.address);
+#endif
             // A raw thread's return value is its exit code. XAPI owns termination when a
             // trampoline is present, so a trampoline that returns implicitly exits with zero.
             PublishGuestThreadTermination(base, object.guestObject,
@@ -379,7 +398,8 @@ GuestThreadStartResult StartGuestHostThread(
     const uint32_t stackTop = AllocateStackTop(stackSize);
     const auto object = GetGuestObjects().CreateThread(threadId, stackTop, stackSize);
     std::lock_guard<std::mutex> lock(threads_mutex);
-    threads.emplace_back([=, keep = GuestWorkerReference(object.handle), worker = std::move(worker)]() mutable {
+    threads.emplace_back(threadId, [=, keep = GuestWorkerReference(object.handle),
+                                    worker = std::move(worker)]() mutable {
         current_guest_object = object.guestObject;
         current_guest_thread_id = threadId;
         current_guest_handle = object.handle;
@@ -510,8 +530,10 @@ bool DeliverGuestApcs(PPCContext& context, uint8_t* base) {
         pending_apcs.erase(pending_apcs.begin());
         if (!RuntimeGeneratedAddressInRange(apc.routine))
             throw std::runtime_error("queued guest APC target is outside generated code");
+#if defined(_WIN32)
         PPCFunc* routine = PPC_LOOKUP_FUNC(base, apc.routine);
         if (!routine) throw std::runtime_error("queued guest APC has no callable routine");
+#endif
         // Xenia queues normal APCs with (normal_context, system_arg1,
         // system_arg2). Dispatch at a guest scheduling boundary, not from the
         // NtReadFile import itself, so the import's result registers survive.
@@ -528,7 +550,11 @@ bool DeliverGuestApcs(PPCContext& context, uint8_t* base) {
             std::cout << "APC_DELIVER thread=" << CurrentGuestThreadId() << " routine=0x"
                       << std::hex << apc.routine << std::dec << " ordinal=" << ordinal << '\n';
         }
+#if defined(_WIN32)
         routine(context, base);
+#else
+        RuntimeIndirectDispatch(context, base, apc.routine);
+#endif
         context = interruptedContext;
         delivered = true;
     }
@@ -536,12 +562,27 @@ bool DeliverGuestApcs(PPCContext& context, uint8_t* base) {
 }
 
 void JoinGuestThreads() {
-    std::vector<std::thread> to_join;
+    std::vector<GuestWorker> to_join;
     {
         std::lock_guard<std::mutex> lock(threads_mutex);
         to_join.swap(threads);
     }
-    for (auto& thread : to_join) {
-        if (thread.joinable()) thread.join();
+    for (auto& [id, thread] : to_join) {
+        if (!thread.joinable()) continue;
+#if defined(_WIN32) && defined(_MSC_VER)
+        // Capture outstanding workers before the window-close watchdog fires.
+        // Never bypass join or release guest memory while a worker is live.
+        if (GuestRuntimeStopRequested() &&
+            WaitForSingleObject(thread.native_handle(), 500) == WAIT_TIMEOUT) {
+            for (auto& [guest, pending] : to_join) {
+                if (pending.joinable() && WaitForSingleObject(pending.native_handle(), 0) == WAIT_TIMEOUT) {
+                    std::fprintf(stderr, "RUNTIME_JOIN_PENDING joining=%u guest=%u native=%lu\n",
+                                 id, guest, GetThreadId(pending.native_handle()));
+                }
+            }
+            std::fflush(stderr);
+        }
+#endif
+        thread.join();
     }
 }

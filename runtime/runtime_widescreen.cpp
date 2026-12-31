@@ -11,6 +11,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <regex>
+#include <stdexcept>
 
 extern "C" PPC_FUNC(__imp__sub_8223E268);
 
@@ -96,7 +97,12 @@ void ApplyRuntimeWidescreenImagePatches(uint8_t* base) {
     if (found != kSixteenByNineBits) {
         std::fprintf(stderr, "RUNTIME_WIDESCREEN constant_mismatch found=0x%08X\n", found);
         std::fflush(stderr);
+#if defined(__linux__)
+        // Abort the opt-in diagnostic before creating inconsistent surfaces.
+        throw std::runtime_error("Unexpected mode constant in native image");
+#else
         return;
+#endif
     }
     const float aspect = float(width) / float(height);
     uint32_t bits;
@@ -133,6 +139,7 @@ PPC_FUNC(sub_8223E268) {
     __imp__sub_8223E268(ctx, base);
 }
 
+#if !defined(__linux__)
 // The game draws a shadow and a foreground for each dialogue line.
 // Scope adjustments to the paired subtitle call sites, never general UI text.
 #include "runtime_player_options.h"
@@ -214,3 +221,5 @@ PPC_FUNC(sub_8234C7E0) {
     }
     __imp__sub_8234C7E0(ctx,base);
 }
+
+#endif  // !defined(__linux__)

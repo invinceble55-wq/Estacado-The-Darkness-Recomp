@@ -1,22 +1,26 @@
 # Linux and Steam Deck with Proton
 
-Leave **Graphics Quality > Graphics API** on **Automatic** for the default
-DirectX 12 path through VKD3D-Proton. The experimental Vulkan option still
-runs under Proton. Restart to switch. Use Safe mode to recover. Gameplay
-on Steam Deck has not been verified for this release.
+This guide covers `linux-x86_64-proton.tar.gz`. For the separate
+`linux-x86_64-native.tar.gz` download, follow the [native Linux guide](https://github.com/invinceble55-wq/Estacado-The-Darkness-Recomp/blob/main/docs/NATIVE_LINUX.md).
 
-The Linux x86-64 archive includes a native launcher and the same Windows
+Leave **Graphics Quality > Graphics API** on **Automatic** to use DirectX 12
+through VKD3D-Proton on a GPU. If Wine reports the llvmpipe software
+renderer, Automatic uses Vulkan for that session to avoid a black screen.
+Explicit choices take priority. Restart to switch. Use Safe mode to recover.
+Gameplay on a physical Steam Deck has not been verified for this release.
+
+The Proton archive includes a native launcher and the same Windows
 player as the ZIP. Proton runs the player. VKD3D-Proton translates its
-Direct3D 12 rendering to Vulkan. You need a Vulkan-capable driver, an AVX
+Direct3D 12 rendering to Vulkan. You need a Vulkan-capable driver, an AVX2
 CPU, and your own game files. Proton and the game data are separate.
 
 > **Linux test build.** The launcher requires x86-64 Linux with glibc 2.34
-> or newer. In Ubuntu under WSL with UMU-Proton 11 and Mesa llvmpipe,
-> Settings rendered, but the game image stayed black after startup. The
-> game needs a hardware Vulkan driver. Gameplay on a Linux GPU or Steam
-> Deck has yet to be verified for this release. If you test it, please
-> share your GPU, driver, Proton version and whether you reached gameplay
-> in [issue #39](https://github.com/invinceble55-wq/Estacado-The-Darkness-Recomp/issues/39).
+> or newer. Use a hardware Vulkan driver for gameplay. If the game window
+> stays black after pressing Play, open Settings, go to **Graphics Quality**
+> and then **Graphics API**, choose **Vulkan**, save and restart. Steam
+> Deck gameplay is unverified. If you test it, please share your GPU,
+> driver, Proton version and whether you reached gameplay in a
+> [bug report](https://github.com/invinceble55-wq/Estacado-The-Darkness-Recomp/issues).
 
 ## Linux desktop
 
@@ -55,6 +59,29 @@ choose the Steam Deck preset and press **Play**. Steam creates its own
 prefix for each shortcut. Keep your existing shortcut and extraction
 location when upgrading so that your saves stay available.
 
+The Steam Deck preset uses a controller by default. Choose a gamepad
+layout in Steam Input. If you use this preset with a keyboard, enable
+**Controls → Keyboard / mouse** in Settings before pressing **Play**.
+
+## When Play returns to Steam
+
+If Settings accepted the game but the player reported `unable to open XEX`,
+open the **same Settings shortcut** again. Mount the drive and check that
+the prefix can read the selected game folder. Choose the folder containing
+`default.xex`, `Content` and `System` again, then press **Play**. In 0.15.0
+Settings passes the verified executable path directly to the game, including
+when using Safe mode. A moved directory or unmounted drive can still make a
+saved path unavailable. Keep your prefix and saves when fixing a path.
+
+If `./estacado` exits before Settings, launch it in a terminal in Desktop
+Mode. Run `./estacado --check` and check for missing permissions, a missing
+runner or a Windows filesystem mount. The Linux helper requires a runner
+even when Settings is already installed. When launched outside a terminal
+it can display setup errors with `kdialog` or `zenity`. Set
+`ESTACADO_NO_DIALOG=1` to keep messages on stderr only. The `--check`
+option never opens a dialog. A Steam shortcut should target
+`TheDarknessSettings.exe` directly with Proton enabled.
+
 ## Building the Linux launcher
 
 From the source tree, run the following on Linux x86-64. Put the resulting
@@ -71,13 +98,17 @@ The launcher tests check paths containing spaces, argument handling,
 prefix selection and runner invocation. The Settings window rendered with
 UMU-Proton 11 on Ubuntu under WSL using a virtual 60 Hz display and Mesa
 software rendering. A virtual display reporting no refresh rate failed in
-DXVK. Hardware gameplay, performance,
-suspend and controller support on Steam Deck still need device testing.
+DXVK. Play opened the game from a path containing spaces, an ampersand
+and non-ASCII characters. On this setup, the DirectX 12 renderer produced
+black frames. With Vulkan, the player loaded a combat save and displayed
+the game at 1280x800. We used keyboard and mouse controls for that test.
+Gameplay, performance, suspend and controller support on a physical Steam
+Deck still need testing.
 
 ## Offline-verified foundations
 
-- The generated runtime is a 64-bit Windows executable and ReXGlue presents
-  through D3D12. Steam Deck must therefore use Proton for this phase.
+- The player in this package is a 64-bit Windows executable. It supports
+  Direct3D 12 through VKD3D-Proton and Vulkan under Proton.
 - The runtime's required `/arch:AVX` contract is compatible with Steam Deck's
   Zen 2 CPU, but remains a declared host requirement.
 - Controller input uses the Windows XInput 1.4 contract, preserving the same
@@ -137,7 +168,7 @@ The following are not claimed complete without a real Steam Deck/Proton run:
 
 ## First consolidated Deck validation
 
-After the Windows Phase 1 candidate is live-validated, use one Proton session
+For hardware testing, use one Proton session
 with the contained 800p preset and a dedicated writable user-data root. Record
 startup/module identity, intro/audio cadence, menu/controller behavior, first
 gameplay, present intervals, PSO/cache events, saves, suspend/resume, and one

@@ -210,7 +210,13 @@ target_include_directories(runtime_import_test PRIVATE
     "${CMAKE_CURRENT_LIST_DIR}/../../external/XenonRecomp/thirdparty/TinySHA1"
     "${CMAKE_CURRENT_LIST_DIR}/../../external/XenonRecomp/XenonUtils")
 target_compile_options(runtime_import_test PRIVATE /arch:AVX /EHsc)
-target_link_libraries(runtime_import_test PRIVATE XenonUtils bcrypt winmm)
+add_subdirectory("${CMAKE_CURRENT_LIST_DIR}/../../runtime/lighting" lighting)
+target_link_libraries(runtime_import_test PRIVATE EstacadoLighting XenonUtils bcrypt winmm)
+add_executable(world_lighting_test world_lighting_test.cpp)
+target_link_libraries(world_lighting_test PRIVATE EstacadoLighting)
+target_compile_features(world_lighting_test PRIVATE cxx_std_20)
+target_compile_options(world_lighting_test PRIVATE /EHsc)
+add_test(NAME world_lighting COMMAND world_lighting_test)
 add_test(NAME runtime_imports COMMAND runtime_import_test)
 
 add_executable(runtime_mmio_test runtime_mmio_test.cpp
@@ -291,6 +297,19 @@ target_compile_definitions(gpu_texture_readback_policy_test PRIVATE
     DARKNESS_SOURCE_ROOT="${CMAKE_CURRENT_LIST_DIR}/../..")
 add_test(NAME gpu_texture_readback_policy
     COMMAND gpu_texture_readback_policy_test)
+
+add_executable(world_skin_upload_test world_skin_upload_test.cpp)
+target_include_directories(world_skin_upload_test PRIVATE
+    "${CMAKE_CURRENT_LIST_DIR}/../../external/ReXGlue/include"
+    "${CMAKE_CURRENT_LIST_DIR}/../../external/ReXGlue/src/graphics/d3d12")
+target_compile_features(world_skin_upload_test PRIVATE cxx_std_23)
+add_test(NAME world_skin_upload COMMAND world_skin_upload_test)
+
+add_executable(packed_vertex_test packed_vertex_test.cpp)
+target_include_directories(packed_vertex_test PRIVATE
+    "${CMAKE_CURRENT_LIST_DIR}/../../external/ReXGlue/include")
+target_compile_features(packed_vertex_test PRIVATE cxx_std_23)
+add_test(NAME packed_vertex COMMAND packed_vertex_test)
 
 add_executable(gpu_zpd_report_test gpu_zpd_report_test.cpp)
 target_include_directories(gpu_zpd_report_test PRIVATE

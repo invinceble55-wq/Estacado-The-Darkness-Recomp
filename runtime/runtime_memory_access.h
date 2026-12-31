@@ -6,7 +6,9 @@
 #include "runtime_source_memory_coordinator.h"
 
 #include <cstdint>
+#if defined(_MSC_VER)
 #include <intrin.h>
+#endif
 
 void RuntimeNotifyGuestPhysicalWrite(uint32_t guest_address, uint32_t length,
                                      const char* source_file,

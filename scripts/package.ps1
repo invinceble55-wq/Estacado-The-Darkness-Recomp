@@ -181,6 +181,26 @@ foreach ($document in 'README.md', 'CHANGELOG.md', 'licenses/LICENSE.txt', 'lice
     $text = [IO.File]::ReadAllText($path)
     $text = $text.Replace('{{NAME}}', $DisplayName).Replace('{{INSTALL}}',
         "Extract the zip to a folder of your choice (not inside *Program Files*).")
+    if ($document -eq 'README.md') {
+        $upstream = 'https://github.com/invinceble55-wq/Estacado-The-Darkness-Recomp'
+        $text = $text.Replace('](docs/', "]($upstream/blob/main/docs/").Replace(
+            '](BUILDING.md)', "]($upstream/blob/main/BUILDING.md)").Replace(
+            '](../../releases)', "]($upstream/releases)")
+        $text = $text.Replace('](LICENSE)', '](licenses/LICENSE.txt)').Replace(
+            '](THIRD_PARTY_NOTICES.md)', '](licenses/THIRD_PARTY_NOTICES.md)')
+    }
+    if ($Vulkan -and $document -eq 'licenses/THIRD_PARTY_NOTICES.md') {
+        # Older launchers accept only the original file names during an
+        # update. Keep the Vulkan licence texts inside the existing document.
+        foreach ($notice in @(
+            'vulkan-headers/LICENSE.md', 'vulkan-headers/LICENSES/Apache-2.0.txt',
+            'vulkan-headers/LICENSES/MIT.txt', 'vulkan-memory-allocator/LICENSE.txt',
+            'volk/LICENSE.md', 'spirv-tools/LICENSE', 'spirv-headers/LICENSE',
+            'glslang/LICENSE.txt', 'aes_128/LICENSE')) {
+            $body = [IO.File]::ReadAllText((Join-Path $rex "thirdparty/$notice"))
+            $text += "`n`n## $notice`n`n$body"
+        }
+    }
     # The screenshots live in the repository, not in the package.
     $text = [regex]::Replace($text, '(?ms)^## Screenshots\r?\n.*?(?=^## )', '')
     if ($text -match '\{\{[A-Z_]+\}\}') { throw "unfilled placeholder in $document" }

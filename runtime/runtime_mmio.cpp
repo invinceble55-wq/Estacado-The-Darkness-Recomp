@@ -51,6 +51,12 @@ bool RegisterRuntimeMmioRange(uint32_t first, uint32_t last, void* context,
     return true;
 }
 
+void UnregisterRuntimeMmioContext(void* context) {
+    std::lock_guard lock(mmio_mutex);
+    mmio_ranges.erase(std::remove_if(mmio_ranges.begin(), mmio_ranges.end(),
+        [context](const MmioRange& range) { return range.context == context; }), mmio_ranges.end());
+}
+
 void ResetRuntimeMmioRangesForTests() {
     std::lock_guard<std::mutex> lock(mmio_mutex);
     mmio_ranges.clear();

@@ -6,7 +6,12 @@
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
+#ifdef _WIN32
 #include <Windows.h>
+#else
+#include <unistd.h>
+#include <cerrno>
+#endif
 
 #include <algorithm>
 #include <chrono>
@@ -54,6 +59,7 @@ bool WriteFileAtomically(const std::filesystem::path& path, const std::string& t
     if (error || !std::filesystem::is_directory(parentStatus) ||
         std::filesystem::is_symlink(parentStatus))
         return false;
+#ifdef _WIN32
     const std::filesystem::path temporary = path.wstring() + L".tmp";
     {
         std::ofstream output(temporary, std::ios::binary | std::ios::trunc);
@@ -67,6 +73,23 @@ bool WriteFileAtomically(const std::filesystem::path& path, const std::string& t
         std::filesystem::remove(temporary, error);
         return false;
     }
+#else
+    auto temp = path.string() + ".tmp.XXXXXX";
+    const int fd = mkstemp(temp.data());
+    if (fd < 0) return false;
+    size_t offset = 0;
+    while (offset < text.size()) {
+        const auto bytes = write(fd, text.data()+offset, text.size()-offset);
+        if (bytes < 0 && errno == EINTR) continue;
+        if (bytes <= 0) break;
+        offset += bytes;
+    }
+    bool ok = offset == text.size() && fsync(fd) == 0;
+    if (close(fd) != 0 || !ok || rename(temp.c_str(), path.c_str()) != 0) {
+        unlink(temp.c_str());
+        return false;
+    }
+#endif
     return true;
 }
 }
@@ -190,10 +213,16 @@ void GuestXamState::LoadAchievementTomlLocked() {
         if (!std::filesystem::is_regular_file(status) || !store::ParseToml(text, unlocks)) {
             // Kept aside, never overwritten: the next save starts a new file
             // from the unlocks that could be read.
-            const std::filesystem::path aside = path.wstring() + L".unreadable";
+            auto aside = path;
+            aside += ".unreadable";
             std::filesystem::rename(path, aside, error);
+#ifdef _WIN32
             std::wcout << L"ACHIEVEMENT_STORE_TOML unreadable=1 moved=" << aside.wstring()
                        << L" ok=" << (error ? 0 : 1) << L'\n';
+#else
+            std::cout << "ACHIEVEMENT_STORE_TOML unreadable=1 moved=" << aside.native()
+                       << " ok=" << (error ? 0 : 1) << '\n';
+#endif
             present = false;
         }
     }
@@ -214,10 +243,17 @@ void GuestXamState::LoadAchievementTomlLocked() {
     if (added && !SaveAchievementStoreLocked()) {
         std::cout << "ACHIEVEMENT_STORE_LEGACY_SAVE failed=1\n";
     }
+#ifdef _WIN32
     std::wcout << L"ACHIEVEMENT_STORE_TOML path=" << path.wstring()
                << L" present=" << (present ? 1 : 0) << L" legacy=" << legacy
                << L" toml_only=" << added << L" total=" << unlockedAchievements_.size()
                << L" migrated=" << (migrate ? 1 : 0) << L'\n';
+#else
+    std::cout << "ACHIEVEMENT_STORE_TOML path=" << path.native()
+               << " present=" << (present ? 1 : 0) << " legacy=" << legacy
+               << " toml_only=" << added << " total=" << unlockedAchievements_.size()
+               << " migrated=" << (migrate ? 1 : 0) << '\n';
+#endif
 }
 
 bool GuestXamState::SaveAchievementTomlLocked() const {
@@ -270,6 +306,7 @@ bool GuestXamState::LoadAchievementStoreLocked() {
     // missing-file forms are a valid empty achievement store. Existing
     // reparse points and non-files remain invalid so the store cannot escape
     // the portable content root.
+#ifdef _WIN32
     const DWORD attributes = GetFileAttributesW(path.c_str());
     if (attributes == INVALID_FILE_ATTRIBUTES) {
         const DWORD error = GetLastError();
@@ -284,6 +321,12 @@ bool GuestXamState::LoadAchievementStoreLocked() {
         (attributes & FILE_ATTRIBUTE_REPARSE_POINT))
         return false;
 
+#else
+    std::error_code ec;
+    const auto status = std::filesystem::symlink_status(path, ec);
+    if (ec == std::errc::no_such_file_or_directory) return true;
+    if (ec || !std::filesystem::is_regular_file(status)) return false;
+#endif
     std::ifstream input(path);
     std::string signature;
     uint32_t version{};
@@ -317,6 +360,7 @@ bool GuestXamState::SaveAchievementStoreLocked() const {
     std::vector<std::pair<uint32_t, uint64_t>> ordered(unlockedAchievements_.begin(),
                                                        unlockedAchievements_.end());
     std::sort(ordered.begin(), ordered.end());
+#ifdef _WIN32
     const std::filesystem::path temporary = path.wstring() + L".tmp";
     {
         std::ofstream output(temporary, std::ios::trunc);
@@ -336,6 +380,16 @@ bool GuestXamState::SaveAchievementStoreLocked() const {
         return false;
     }
     return true;
+#else
+    std::ostringstream output;
+    output << kAchievementStoreSignature << ' ' << kAchievementStoreVersion << ' '
+           << std::uppercase << std::hex << std::setw(8) << std::setfill('0')
+           << achievementTitleId_ << '\n';
+    for (const auto& [id, fileTime] : ordered) {
+        output << std::setw(8) << id << ' ' << std::setw(16) << fileTime << '\n';
+    }
+    return output && WriteFileAtomically(path, output.str());
+#endif
 }
 
 void GuestXamState::ResetForTests() {

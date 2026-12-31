@@ -74,6 +74,8 @@ achievement_notifications = true
 renderer = "auto"
 ray_tracing = "off"
 reflections = "off"
+# DirectX 12. off, low (1 bounce), high (2) or full (level meshes, up to 3).
+# Restart after changing this. Full loads the level from your game directory.
 path_tracing = "off"
 # false selects the exact sibling shader permutations that remove only the
 # camera motion blur while retaining exposure, RGB-map color grading, glow

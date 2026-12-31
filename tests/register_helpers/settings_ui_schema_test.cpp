@@ -99,7 +99,7 @@ int main() {
           "automatic HD is opt-in and independent of installed texture packs");
     const auto* indirect = schema.Find("graphics.path_tracing");
     const auto* refl = schema.Find("graphics.reflections");
-    check(indirect && !indirect->live && indirect->choices.size() == 3 &&
+    check(indirect && !indirect->live && indirect->choices.size() == 4 && indirect->choices[3].value == "full" &&
               indirect->choices[0].value == "off" && refl && !refl->live &&
               refl->choices.size() == 2 && refl->choices[0].value == "off",
           "environment lighting defaults off and is available at restart");

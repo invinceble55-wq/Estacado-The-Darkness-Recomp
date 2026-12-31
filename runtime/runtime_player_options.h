@@ -6,8 +6,15 @@
 namespace player_options {
 // Set once before creating the renderer or computing its cache identity.
 inline const char* renderer="d3d12";
-inline const char* SelectRenderer(std::string_view requested, bool available) {
-    return requested == "vulkan" && available ? "vulkan" : "d3d12";
+inline const char* SelectRenderer(std::string_view requested, bool available,
+                                  std::string_view wineAdapter = {}) {
+    if (!available) return "d3d12";
+    // VKD3D-Proton can present black frames on Mesa's CPU renderer even
+    // when D3D12 initialization succeeds. Never override an explicit API.
+    constexpr std::string_view prefix = "llvmpipe (";
+    const bool software = wineAdapter == "llvmpipe" ||
+                          wineAdapter.substr(0, prefix.size()) == prefix;
+    return requested == "vulkan" || (requested == "auto" && software) ? "vulkan" : "d3d12";
 }
 inline bool skip_logos=false;
 inline unsigned text_percent=100, caption_alpha=0;

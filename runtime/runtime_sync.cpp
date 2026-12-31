@@ -52,8 +52,11 @@ void GuestCriticalSections::Enter(uint8_t* base, uint32_t address, uint32_t gues
     } else {
         while (section->owner) {
             ++section->waiters;
-            section->wake.wait(lock, [&] { return section->owner == 0; });
+            section->wake.wait(lock, [&] {
+                return !section->owner || GuestRuntimeStopRequested();
+            });
             --section->waiters;
+            if (GuestRuntimeStopRequested()) throw GuestRuntimeStop{};
         }
         section->owner = guestThreadObject;
         section->recursion = 1;
@@ -98,6 +101,18 @@ void GuestCriticalSections::Leave(uint8_t* base, uint32_t address, uint32_t gues
         PPC_STORE_U32(address + kLockCountOffset, section->recursion - 1);
     }
     PPC_STORE_U32(address + kRecursionOffset, section->recursion);
+}
+
+void GuestCriticalSections::WakeAllWaiters() {
+    std::vector<std::shared_ptr<CriticalSection>> sections;
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        for (const auto& item : sections_) sections.push_back(item.second);
+    }
+    for (const auto& section : sections) {
+        std::lock_guard<std::mutex> lock(section->mutex);
+        section->wake.notify_all();
+    }
 }
 
 void GuestCriticalSections::ResetForTests() {
@@ -235,7 +250,10 @@ void GuestDispatcherEvents::WakeAllWaiters() {
         events.reserve(events_.size());
         for (const auto& [_, event] : events_) events.push_back(event);
     }
-    for (const auto& event : events) event->wake.notify_all();
+    for (const auto& event : events) {
+        std::lock_guard<std::mutex> lock(event->mutex);
+        event->wake.notify_all();
+    }
 }
 
 void GuestDispatcherEvents::ResetForTests() {
@@ -361,6 +379,44 @@ bool GuestDispatcherSemaphores::TryWait(uint8_t* base, uint32_t address) {
     return true;
 }
 
+bool TryWaitAllDispatchers(uint8_t* base, const uint32_t* addresses, std::size_t count) {
+    struct Item {
+        std::shared_ptr<GuestDispatcherEvents::Event> event;
+        std::shared_ptr<GuestDispatcherSemaphores::Semaphore> semaphore;
+        std::unique_lock<std::mutex> lock;
+    };
+    // Resolve all entries before taking any object locks. Simultaneous waits
+    // acquire these in guest address order, independent of caller list order.
+    std::vector<Item> items(count);
+    for (std::size_t i = 0; i < count; ++i) {
+        const auto address = addresses[i];
+        if (i && address <= addresses[i - 1])
+            throw std::invalid_argument("Unordered dispatcher wait");
+        if (PPC_LOAD_U8(address) == kSemaphoreDispatcherType)
+            items[i].semaphore = GetGuestDispatcherSemaphores().FindOrCreate(base, address);
+        else
+            items[i].event = GetGuestDispatcherEvents().FindOrCreate(base, address);
+    }
+    for (auto& item : items) {
+        item.lock = std::unique_lock<std::mutex>(
+            item.event ? item.event->mutex : item.semaphore->mutex);
+        if (item.event ? !item.event->signalled : item.semaphore->count <= 0) return false;
+    }
+    // No side effects until every object is ready. Notification events stay set.
+    for (std::size_t i = 0; i < count; ++i) {
+        auto& item = items[i];
+        uint32_t remaining = 0;
+        if (item.event) {
+            if (item.event->type != 1) continue;
+            item.event->signalled = false;
+        } else {
+            remaining = static_cast<uint32_t>(--item.semaphore->count);
+        }
+        PPC_STORE_U32(addresses[i] + kDispatcherSignalStateOffset, remaining);
+    }
+    return true;
+}
+
 void GuestDispatcherSemaphores::WakeAllWaiters() {
     std::vector<std::shared_ptr<Semaphore>> semaphores;
     {
@@ -368,7 +424,10 @@ void GuestDispatcherSemaphores::WakeAllWaiters() {
         semaphores.reserve(semaphores_.size());
         for (const auto& [_, semaphore] : semaphores_) semaphores.push_back(semaphore);
     }
-    for (const auto& semaphore : semaphores) semaphore->wake.notify_all();
+    for (const auto& semaphore : semaphores) {
+        std::lock_guard<std::mutex> lock(semaphore->mutex);
+        semaphore->wake.notify_all();
+    }
 }
 
 void GuestDispatcherSemaphores::ResetForTests() {
@@ -409,7 +468,7 @@ bool GuestDispatcherWaitCoordinator::WaitForChange(
     return wake_.wait_until(lock, deadline, changed);
 }
 
-void GuestDispatcherWaitCoordinator::WakeAll() { wake_.notify_all(); }
+void GuestDispatcherWaitCoordinator::WakeAll() { Notify(); }
 
 GuestDispatcherWaitCoordinator& GetGuestDispatcherWaitCoordinator() {
     static GuestDispatcherWaitCoordinator coordinator;

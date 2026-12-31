@@ -282,15 +282,21 @@ std::wstring BuildPcConfigInspectionCommandLine(
 }
 
 std::wstring BuildPcDefaultLaunchCommandLine(
-    const std::filesystem::path& runtimeExecutable) {
-    return QuoteWindowsCommandLineArgument(runtimeExecutable.wstring());
+    const std::filesystem::path& runtimeExecutable,
+    const std::filesystem::path& gameExecutable) {
+    std::wstring command = QuoteWindowsCommandLineArgument(runtimeExecutable.wstring());
+    if (!gameExecutable.empty())
+        command += L" " + QuoteWindowsCommandLineArgument(gameExecutable.wstring());
+    return command;
 }
 
 std::wstring BuildPcSafeModeLaunchCommandLine(
-    const std::filesystem::path& runtimeExecutable) {
-    std::wstring command =
-        QuoteWindowsCommandLineArgument(runtimeExecutable.wstring());
+    const std::filesystem::path& runtimeExecutable,
+    const std::filesystem::path& gameExecutable) {
+    std::wstring command = QuoteWindowsCommandLineArgument(runtimeExecutable.wstring());
     command += L" --preset original_720p";
+    if (!gameExecutable.empty())
+        command += L" " + QuoteWindowsCommandLineArgument(gameExecutable.wstring());
     return command;
 }
 

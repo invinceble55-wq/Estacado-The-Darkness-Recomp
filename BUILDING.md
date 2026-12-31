@@ -1,5 +1,9 @@
 # Building Estacado from source
 
+For the [native Linux player](#native-linux-player), see below.
+
+## Windows player
+
 Add `-Vulkan` to `scripts/build-all.ps1` to build a player with both DirectX 12
 and experimental Vulkan. For separate steps use `build-rexglue.ps1 -Configure
 -Vulkan`, pass `-DESTACADO_DUAL_RENDERER=ON` when configuring the runtime
@@ -82,7 +86,7 @@ builds you share.
 
 ### Optional frame generation
 
-For the 0.11.0 Windows player, extract the production Streamline 2.14.1
+For the Windows player, extract the production Streamline 2.14.1
 SDK to `build/deps/Streamline_2.14.1` with its `include` and `bin/x64`
 directories intact. Review the SDK terms first. Use
 `scripts/build-rexglue.ps1 -Player -FrameGeneration`, then reconfigure
@@ -92,3 +96,46 @@ Pass
 `-Player -FrameGeneration -Sdk dlss,fsr,xess` when packaging.
 Without the production runtime files the frame generation selector
 is unavailable. The game defaults to standard rendering.
+
+### DirectX 12 lighting tests
+
+The graphics submodule contains the compiled shaders. To rebuild them, use
+`scripts/build-temporal-aa-shaders.ps1 -LightingOnly` with the Windows SDK
+10.0.22621.0 FXC and DXC tools. The player's compute and DXR paths use
+the same source with separate shader targets.
+
+Run `scripts/test-world-lighting-gpu.ps1` for the compute path, add `-Warp`
+to use the software adapter or `-Dxr` to exercise hardware ray queries on
+a DXR 1.1 device. These tests have their own synthetic geometry.
+
+## Native Linux player
+
+Build on x86-64 Linux. Initialize both submodules and their dependencies
+with `git submodule update --init --recursive`. For the player, first
+generate `generated/ppc` from your game using the Windows analysis and
+recompilation steps above. Keep those files local. The host tests can also
+run without generating the game.
+
+Use a recent C++23 toolchain (tested with Clang 19, LLD and libstdc++ 12
+or 13), CMake 3.25 or later, Ninja,
+Python 3, pkg-config, the Vulkan loader and X11/XCB development packages.
+Install SDL's build dependencies for input, audio and desktop integration.
+The release uses X11 with XWayland support, udev, D-Bus, ALSA, PulseAudio
+and PipeWire. Use a working 64-bit Vulkan driver for graphics tests.
+
+```sh
+# Host checks without generated game code
+CC=clang-19 CXX=clang++-19 BUILD_GUEST=OFF bash scripts/build-linux.sh
+# Build and stage the full player, including the host tests
+CC=clang-19 CXX=clang++-19 BUILD_GUEST=ON bash scripts/build-linux.sh
+build/native-linux/player/estacado --check "/path/to/extracted game"
+```
+
+Set `PPC_DIR` to an absolute path for a separate directory of generated
+sources. `CMAKE_BUILD_PARALLEL_LEVEL` defaults to four jobs. To include
+display tests, run on an active X11 display with `TEST_PRESENTATION=ON`
+and `TEST_X11_PIXELS=ON`. Set `ESTACADO_LINUX_BUILD` to use another build
+directory. `scripts/package-native-linux.py` accepts the staged `player`
+directory and a new `.tar.gz` path. It includes only the player, shared
+libraries, notices and documentation. See [Native Linux](docs/NATIVE_LINUX.md)
+for the runtime options and save location.

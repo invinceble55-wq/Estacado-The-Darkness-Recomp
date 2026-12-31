@@ -558,8 +558,18 @@ bool Launch(Launcher& app, bool safeMode) {
                   Tr(app, "Unable to check whether the game is running."));
         return false;
     }
-    std::wstring command = safeMode ? BuildPcSafeModeLaunchCommandLine(app.runtimeExecutable)
-                                    : BuildPcDefaultLaunchCommandLine(app.runtimeExecutable);
+    // Pass the exact file that the launcher verified. In particular, a
+    // second location lookup under Proton can use a different data root.
+    const auto gameExecutable = app.gameFolder / L"default.xex";
+    if (app.gameFolder.empty() || !std::ifstream(gameExecutable, std::ios::binary)) {
+        app.gameStatus = setup::GameStatus::kMissing;
+        ShowModal(app, Tr(app, "Launch failed"),
+                  Tr(app, "No default.xex in that folder. Choose the folder that contains default.xex."));
+        return false;
+    }
+    std::wstring command = safeMode
+        ? BuildPcSafeModeLaunchCommandLine(app.runtimeExecutable, gameExecutable)
+        : BuildPcDefaultLaunchCommandLine(app.runtimeExecutable, gameExecutable);
     STARTUPINFOW startup{};
     startup.cb = sizeof(startup);
     PROCESS_INFORMATION process{};

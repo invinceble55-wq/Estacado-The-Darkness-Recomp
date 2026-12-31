@@ -3,7 +3,9 @@
 #include <array>
 #include <atomic>
 #include <cstdint>
+#if defined(_MSC_VER)
 #include <intrin.h>
+#endif
 #include <utility>
 #include <vector>
 
@@ -99,16 +101,24 @@ public:
             uint64_t dirtyWords = dirtyWordWords_[summaryIndex].exchange(
                 0, std::memory_order_acq_rel);
             while (dirtyWords) {
+#if defined(_MSC_VER)
                 unsigned long wordBit{};
                 _BitScanForward64(&wordBit, dirtyWords);
+#else
+                const auto wordBit = __builtin_ctzll(dirtyWords);
+#endif
                 dirtyWords &= dirtyWords - 1u;
                 const uint32_t wordIndex = summaryIndex * 64u + wordBit;
                 if (wordIndex >= pageWords_.size()) continue;
                 uint64_t pages = pageWords_[wordIndex].exchange(
                     0, std::memory_order_acq_rel);
                 while (pages) {
+#if defined(_MSC_VER)
                     unsigned long pageBit{};
                     _BitScanForward64(&pageBit, pages);
+#else
+                    const auto pageBit = __builtin_ctzll(pages);
+#endif
                     pages &= pages - 1u;
                     const uint32_t page = wordIndex * 64u + pageBit;
                     if (rangeFirstPage == UINT32_MAX) {

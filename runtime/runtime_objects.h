@@ -74,6 +74,11 @@ public:
     uint32_t ReferenceByHandle(uint32_t handle, uint32_t expectedTypeToken,
                                uint32_t currentThreadObject, uint32_t* guestObject);
     uint32_t WaitForSingleObject(uint32_t handle, bool hasTimeout, int64_t timeout);
+#ifdef __linux__
+    enum class WaitDelivery { Idle, Pending, UserApc };
+    uint32_t WaitWithInterrupts(uint32_t handle, bool hasTimeout, int64_t timeout,
+                                const std::function<WaitDelivery()>& pump);
+#endif
     uint32_t ReleaseSemaphore(uint32_t handle, uint32_t releaseCount, uint32_t* previousCount);
     bool DequeueNotification(uint32_t handle, uint32_t matchId,
                              uint32_t* notificationId, uint32_t* parameter);

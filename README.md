@@ -1,18 +1,9 @@
 # Estacado: a native PC recompilation of The Darkness (Xbox 360)
 
-An unofficial fan port of *The Darkness* (Xbox 360, 2007), made by static
-recompilation: the game's PowerPC code is translated into C++ and runs
-natively on Windows, with Direct3D 12 and experimental Vulkan built on
-[ReXGlue](https://github.com/rexglue/rexglue-sdk) and
-[XenonRecomp](https://github.com/hedge-dev/XenonRecomp).
-
-**Graphics Quality > Graphics API** now offers experimental Vulkan in the
-launcher and in-game PC Settings. Restart after switching. Automatic
-keeps DirectX 12. Use Safe mode if the game fails to start.
-Vulkan reuses compiled pipelines and batches work at higher resolutions.
-Automatic internal scale starts at 1x. Select 2x or 3x (4K at 16:9)
-explicitly on compatible hardware. Keep DirectX 12 for HD textures,
-advanced lighting, upscaling and frame generation. Your choices are saved.
+Estacado is an unofficial fan port of *The Darkness* (Xbox 360, 2007).
+It uses [XenonRecomp](https://github.com/hedge-dev/XenonRecomp)
+to translate PowerPC code to C++ and [ReXGlue](https://github.com/rexglue/rexglue-sdk)
+for graphics and runtime support. The game runs natively on Windows and Linux.
 
 This is a free, non-commercial fan project. **No game data is included:** you
 need your own copy of the game (see [Game files](#game-files) and
@@ -21,23 +12,35 @@ need your own copy of the game (see [Game files](#game-files) and
 Estacado is and will stay free. If you enjoy it and want to support my work:
 [ko-fi.com/invinceble55wq](https://ko-fi.com/invinceble55wq)
 
-> **Pre-release.** So far it has been tested on one Windows 11 PC with an
-> NVIDIA RTX graphics card. Other hardware (AMD, Intel, older NVIDIA, laptops)
-> is untested. Please report what you find.
+## Choose a download
 
-**Linux x86-64** (experimental). Extract the Linux archive on a Linux
-filesystem, install [umu-launcher](https://github.com/Open-Wine-Components/umu-launcher)
-and run `./estacado`. The native launcher starts the Windows player through
-Proton and VKD3D-Proton. See the [Linux and Steam Deck guide](https://github.com/invinceble55-wq/Estacado-The-Darkness-Recomp/blob/main/docs/STEAM_DECK_PROTON.md)
-for the setup steps, save locations and hardware testing limits.
+Get a package from [Releases](../../releases). Use your own game files.
 
-**Steam Deck:** a player reports that with 0.9.1 both the settings launcher
-and the game work on the Deck under Proton: the launcher starts there and
-launches into the game ([issue #2](https://github.com/invinceble55-wq/Estacado/issues/2)).
-A Steam Deck preset is included. If you copy the folder to a Deck, see
-[Saves and settings](#saves-and-settings) to take your saves along.
+| Package | How to start |
+| --- | --- |
+| **Windows x64** (`windows-x64.zip`) | Extract the ZIP and open `TheDarknessSettings.exe`. See [Windows installation](#windows-installation). |
+| **Linux x86-64 native** (`linux-x86_64-native.tar.gz`) | Extract it, run `./estacado` and choose an **extracted** game folder. Uses Vulkan and a separate save directory. See [Native Linux](docs/NATIVE_LINUX.md). |
+| **Linux x86-64 with Proton** (`linux-x86_64-proton.tar.gz`) | Use the Windows settings launcher and player through Proton. See [Proton setup, prefixes and saves](docs/STEAM_DECK_PROTON.md). |
 
-## What it offers
+On **Steam Deck**, try the native executable with `--steam-deck` and forced
+Proton disabled, or use the Windows settings launcher in a Proton prefix.
+Keep your existing prefix when updating. The two players keep independent
+profiles. Back up saves before switching.
+
+> **Pre-release.** Tested on one Windows PC with an NVIDIA GPU and under
+> Linux in WSL with software Vulkan. Physical Steam Deck controls,
+> performance and suspend/resume still need device testing.
+
+## Windows and Proton features
+
+In **Graphics Quality > Graphics API**, Automatic selects DirectX 12
+on hardware. Under Wine with the llvmpipe software renderer, it uses
+Vulkan to avoid a black screen. You can still choose either API explicitly.
+Vulkan is experimental. Restart after switching. Safe mode restores
+conservative settings. With Vulkan, select 2× or 3× internal scale
+(4K at 16:9) explicitly on compatible hardware. DirectX 12 supports
+[scene lighting](#photo-mode-performance-and-graphics), HD textures,
+upscaling and frame generation.
 
 - **Frame rates beyond 30**: 60, your display's refresh rate (120/144/240),
   a custom limit or uncapped, with the game's timing kept correct (scripted
@@ -90,7 +93,7 @@ Our own captures from test runs of this port.
 
 ![The launcher: Graphics Quality settings](docs/screenshots/launcher.jpg)
 
-## Requirements
+## Windows requirements
 
 - Windows 10 or 11, 64-bit.
 - A CPU with AVX2 (Intel Haswell / AMD Zen or newer).
@@ -126,7 +129,7 @@ files.
 Dump the game from your own disc; this project does not provide or link to
 game files.
 
-## Install
+## Windows installation
 
 Download the zip from the [Releases](../../releases) page and extract it to a
 folder of your choice (not inside *Program Files*). Or build it yourself: see
@@ -157,6 +160,9 @@ The updater replaces only distributed files. It leaves saves, settings,
 photos, mods and imported game files in place. A failed file swap or
 launcher start triggers rollback. Keep the folder writable and let the
 update finish before shutting down.
+
+For Linux and Steam Deck, follow the update instructions for your package
+under [Choose a download](#choose-a-download).
 
 **Coming from 0.11.0 or earlier?** The old button still opens GitHub.
 Download the Windows ZIP once, close the game and launcher, and extract
@@ -278,13 +284,17 @@ request with it.
 - **Graphics Quality > Ray tracing (screen-space AO)** adds optional
   contact shadows. Low and High trace rays against visible depth only.
   Off is the default.
-- Under **Graphics Quality**, **Environment reflections** uses screen
-  depth and a 3D cache of nearby surfaces. **Path tracing (indirect light)**
-  samples light from this cache with one bounce on Low and two on High.
-  Both are experimental, off by default and require a restart. They can
-  reduce performance. The cache only knows surfaces seen recently, so
-  reflections can have gaps and moving objects can leave trails. The
-  game still uses its original renderer for the main image.
+- **Graphics Quality > Environment reflections** uses screen depth and
+  a 3D cache of nearby surfaces. **Path tracing (DirectX 12)** adds
+  indirect lighting from recent views on Low (one bounce) and High
+  (two bounces). Both options start off. Restart after changing them.
+- **Full (scene lighting, 3 bounces)** loads level geometry, materials
+  and lights from your game files while you play. It traces six paths
+  per lighting sample with up to three bounces, shadows and off-screen
+  reflections. It uses DXR 1.1 when available and a slower compute
+  fallback otherwise. The original game still draws the main image.
+  Full can reduce frame rate substantially. Try 1× scale first.
+  See [lighting options and limitations](docs/LIGHTING.md).
 - Reduced graphics memory use with temporal upscaling. The Low Power
   preset and a 30 FPS menu limit are available for lighter systems.
 

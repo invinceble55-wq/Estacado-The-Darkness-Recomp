@@ -99,7 +99,10 @@ bool ConfigureExecutableTitleMetadata(const uint8_t* xex, size_t size,
     if (!resourceAddress || !resourceBytes || resourceAddress < image.base)
         return false;
     const uint64_t resourceRva = uint64_t(resourceAddress) - image.base;
-    if (resourceRva > image.size || resourceBytes > image.size - resourceRva)
+    // Virtual sections may extend past the initialized bytes of the image.
+    const uint64_t available = image.backing_size && image.backing_size < image.size
+        ? image.backing_size : image.size;
+    if (resourceRva > available || resourceBytes > available - resourceRva)
         return false;
     const uint8_t* resourceData = image.data.get() + resourceRva;
 

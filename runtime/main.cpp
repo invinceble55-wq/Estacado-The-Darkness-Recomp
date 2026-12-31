@@ -290,7 +290,9 @@ T ResolveMemoryApi(const char* name) {
 
 std::vector<uint8_t> ReadFile(const std::filesystem::path& path) {
     std::ifstream stream(path, std::ios::binary | std::ios::ate);
-    if (!stream) throw std::runtime_error("unable to open XEX");
+    if (!stream) throw std::runtime_error(
+        "Cannot open default.xex. Run TheDarknessSettings.exe and select the extracted game "
+        "folder again. Check removable storage and folder permissions.");
     const auto size = stream.tellg();
     if (size <= 0) throw std::runtime_error("XEX is empty");
     std::vector<uint8_t> bytes(static_cast<size_t>(size));
@@ -523,6 +525,16 @@ int main(int argc, char** argv) {
                                                       launchArguments.data(),
                                                       executableDirectory, userData);
         }
+        if (gameStart && argc == 1 && !std::ifstream(launchOptions.xexPath, std::ios::binary)) {
+            // Starting the game directly without a readable installation is
+            // a setup problem. Avoid creating a crash dump before startup.
+            constexpr wchar_t message[] =
+                L"Cannot open default.xex. Start TheDarknessSettings.exe and select your "
+                L"game folder or disc image. Check that the drive is connected and readable.";
+            std::fputs("Missing default.xex. Run TheDarknessSettings.exe to set up your game.\n", stderr);
+            MessageBoxW(nullptr, message, L"Estacado - Game setup", MB_OK | MB_ICONINFORMATION);
+            return 1;
+        }
         if (gameStart && !launchOptions.pcConfigExplicit) {
             // 0.9.1 keyboard defaults (use on E, jump on Space): a 0.9.0
             // configuration whose two keys were never changed gets them
@@ -737,14 +749,26 @@ int main(int argc, char** argv) {
         // concrete scale from the output size and the graphics card.
         std::string graphicsPcConfigContents =
             startupPcConfig.present() ? startupPcConfig.contents() : std::string{};
-        if (!graphicsPcConfigContents.empty()) {
-            const auto prefs = toml::parse(graphicsPcConfigContents);
-            const auto api=prefs["graphics"]["renderer"].value_or(std::string{"auto"});
-            const bool available = api == "vulkan" && PcVulkanAvailable(executableDirectory);
-            player_options::renderer = player_options::SelectRenderer(api, available);
+        {
+            std::string api = "auto";
+            if (!graphicsPcConfigContents.empty()) {
+                const auto prefs = toml::parse(graphicsPcConfigContents);
+                api = prefs["graphics"]["renderer"].value_or(std::string{"auto"});
+            }
+            std::string wineAdapter;
+            if (api == "auto") {
+                const auto ntdll = GetModuleHandleW(L"ntdll.dll");
+                if (ntdll && GetProcAddress(ntdll, "wine_get_version"))
+                    wineAdapter = RuntimeDetectGpuIdentity().description;
+            }
+            const bool available = (api == "vulkan" || !wineAdapter.empty()) &&
+                                   PcVulkanAvailable(executableDirectory);
+            player_options::renderer = player_options::SelectRenderer(api, available, wineAdapter);
             if (api == "vulkan" && !available)
                 std::cerr << "GRAPHICS_BACKEND_FALLBACK requested=vulkan active=d3d12 reason=backend_missing\n";
             if (std::string_view(player_options::renderer) == "vulkan") {
+                if (api == "auto")
+                    std::cerr << "GRAPHICS_BACKEND_AUTO active=vulkan reason=wine_llvmpipe\n";
                 graphicsPcConfigContents = RuntimePcConfigForVulkan(
                     graphicsPcConfigContents, startupPcConfig.origin().u8string());
                 std::cout << "PC_CONFIG_VULKAN d3d12_effects=off profile_unchanged=1\n";
@@ -1026,6 +1050,7 @@ int main(int argc, char** argv) {
                   << '\n';
         const std::filesystem::path gameRoot = launchOptions.xexPath.parent_path();
         GetGuestFileSystem().SetGameRoot(gameRoot);
+        ConfigureRuntimeGraphicsWorld(gameRoot);
         std::cout << "GAME_CONTENT_ROOT=" << gameRoot.u8string() << '\n';
         const RuntimeModConfiguration mods = LoadRuntimeModConfiguration(
             launchOptions.modsConfigPath, executableDirectory);

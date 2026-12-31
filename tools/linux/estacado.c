@@ -6,10 +6,15 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <sys/wait.h>
 #include <unistd.h>
 
-static void fail(const char *message) {
+static int interactive;
+static void show_error(const char *message);
+
+static _Noreturn void fail(const char *message) {
     fprintf(stderr, "Estacado: %s\n", message);
+    if (interactive) show_error(message);
     exit(1);
 }
 
@@ -26,8 +31,10 @@ static void make_dirs(char *dir) {
         int end = !*p;
         *p = 0;
         struct stat st;
-        if ((mkdir(dir, 0700) && errno != EEXIST) || stat(dir, &st) || !S_ISDIR(st.st_mode))
-            fail(dir);
+        if ((mkdir(dir, 0700) && errno != EEXIST) || stat(dir, &st) || !S_ISDIR(st.st_mode)) {
+            perror(dir);
+            fail("Cannot create the Estacado data folder. Check the drive and write permissions.");
+        }
         if (end) return;
         *p = '/';
     }
@@ -38,18 +45,45 @@ static int regular(const char *path, int mode) {
     return !stat(path, &st) && S_ISREG(st.st_mode) && !access(path, mode);
 }
 
-static char *find_umu(void) {
+static char *find_tool(const char *name) {
     const char *env = getenv("PATH");
     char *dirs = strdup(env ? env : "");
-    if (!dirs) fail("Out of memory");
+    if (!dirs) return NULL;
     for (char *d = strtok(dirs, ":"); d; d = strtok(NULL, ":")) {
         if (d[0] != '/') continue;
-        char *candidate = join(d, "umu-run");
-        if (regular(candidate, X_OK)) return candidate;
+        char *candidate;
+        if (asprintf(&candidate, "%s/%s", d, name) < 0) break;
+        if (regular(candidate, X_OK)) {
+            free(dirs);
+            return candidate;
+        }
         free(candidate);
     }
-    fail("Install umu-launcher (umu-run on PATH), or use --proton /path/to/proton");
+    free(dirs);
     return NULL;
+}
+
+// A desktop launch has no terminal to display stderr. Only pass fixed text
+// to the dialog, never a filename, command line or shell expression.
+static void show_error(const char *message) {
+    const char *names[] = {"kdialog", "zenity"};
+    for (size_t i = 0; i < sizeof(names)/sizeof(*names); ++i) {
+        char *tool = find_tool(names[i]);
+        if (!tool) continue;
+        pid_t pid = fork();
+        if (!pid) {
+            if (!i) execl(tool, tool, "--title", "Estacado", "--error", message, (char *)NULL);
+            else execl(tool, tool, "--error", "--no-markup", "--title=Estacado",
+                       "--text", message, (char *)NULL);
+            _exit(127);
+        }
+        free(tool);
+        if (pid < 0) continue;
+        int status;
+        pid_t result;
+        do { result = waitpid(pid, &status, 0); } while (result < 0 && errno == EINTR);
+        if (result == pid && WIFEXITED(status) && WEXITSTATUS(status) == 0) break;
+    }
 }
 
 static void env_set(const char *key, const char *value) {
@@ -75,6 +109,9 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--play")) play = 1;
         else fail("Invalid arguments. See --help");
     }
+    const char *x11 = getenv("DISPLAY"), *wayland = getenv("WAYLAND_DISPLAY");
+    interactive = !check && !isatty(STDERR_FILENO) && !getenv("ESTACADO_NO_DIALOG") &&
+                  ((x11 && *x11) || (wayland && *wayland));
     char path[PATH_MAX];
     ssize_t n = readlink("/proc/self/exe", path, sizeof(path));
     if (n <= 0 || (size_t)n >= sizeof(path)) fail("Cannot locate launcher");
@@ -87,10 +124,17 @@ int main(int argc, char **argv) {
         "presets/steam_deck_800p_compatibility.toml", "rexruntime.dll", "rexgpu-xenos.dll", "mspack_lzx.dll"};
     for (size_t i = 0; i < sizeof(files)/sizeof(*files); ++i) {
         char *file = join(path, files[i]);
-        if (!regular(file, R_OK)) fail(file);
+        if (!regular(file, R_OK)) {
+            fprintf(stderr, "Missing or unreadable: %s\n", file);
+            fail("Extract the entire Estacado Proton package into a readable folder.");
+        }
         free(file);
     }
-    if (!direct) runner = find_umu();
+    if (!direct) {
+        runner = find_tool("umu-run");
+        if (!runner) fail("Install umu-launcher (umu-run on PATH) or use --proton /path/to/proton. "
+                          "On Steam Deck add TheDarknessSettings.exe to Steam and enable Proton.");
+    }
     if (runner[0] != '/' || !regular(runner, X_OK)) fail("Expected an absolute executable Proton path");
     const char *home = getenv("HOME"), *xdg = getenv("XDG_DATA_HOME");
     const char *override = getenv("ESTACADO_DATA_DIR");
@@ -104,7 +148,7 @@ int main(int argc, char **argv) {
     fflush(stdout);
     if (check) return 0;
     make_dirs(data);
-    if (chdir(path)) fail(path);
+    if (chdir(path)) fail("Cannot open the installation directory.");
     if (direct) {
         env_set("STEAM_COMPAT_DATA_PATH", data);
         // UMU-Proton otherwise expects a running Steam client for this non-Steam title.
@@ -119,5 +163,5 @@ int main(int argc, char **argv) {
         execl(runner, runner, exe, (char *)NULL);
     }
     perror(runner);
-    return 1;
+    fail("Cannot start the Proton runner. Check its installation and permissions.");
 }

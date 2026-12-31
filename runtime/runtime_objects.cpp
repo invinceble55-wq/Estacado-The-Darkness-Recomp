@@ -1,6 +1,9 @@
 #include "runtime_objects.h"
 #include "runtime_guest_write_completion.h"
 #include "runtime_threads.h"
+#ifdef __linux__
+#include "runtime_sync.h"
+#endif
 
 #include <algorithm>
 #include <chrono>
@@ -63,6 +66,35 @@ struct GuestObjects::Object {
     std::chrono::milliseconds timerPeriod{};
     std::mutex waitMutex;
     std::condition_variable waitWake;
+#ifdef __linux__
+    unsigned interruptWaiters = 0;
+#endif
+
+    // All callers hold waitMutex. A Linux guest may also be waiting for a
+    // video interrupt on the dispatcher generation rather than waitWake.
+    void Notify(bool all = true) {
+        if (all) waitWake.notify_all();
+        else waitWake.notify_one();
+#ifdef __linux__
+        if (interruptWaiters) GetGuestDispatcherWaitCoordinator().Notify();
+#endif
+    }
+
+    bool ConsumeSignal() {
+        if (info.type == GuestObjectType::Event ||
+            info.type == GuestObjectType::NotifyListener) {
+            if (!signalled) return false;
+            if (!manualReset) signalled = false;
+            return true;
+        }
+        if (info.type == GuestObjectType::Semaphore) {
+            if (!semaphoreCount) return false;
+            --semaphoreCount;
+            return true;
+        }
+        return info.type == GuestObjectType::Thread &&
+            thread.state == GuestThreadState::Terminated;
+    }
 
     // Timer expiry at `now` (waitMutex held): a due timer becomes signalled;
     // a periodic one moves to its next expiry (missed expiries coalesce, as
@@ -188,7 +220,7 @@ uint32_t GuestObjects::SetTimer(uint32_t handle, int64_t dueTime, uint32_t perio
     object->timerDue = SteadyTimeFromNt(dueTime);
     object->timerPeriod = std::chrono::milliseconds(periodMs);
     object->timerArmed = true;
-    object->waitWake.notify_all();
+    object->Notify();
     return kStatusSuccess;
 }
 
@@ -202,7 +234,7 @@ uint32_t GuestObjects::CancelTimer(uint32_t handle, bool* currentState) {
     object->AdvanceTimer(std::chrono::steady_clock::now());
     if (currentState) *currentState = object->signalled;
     object->timerArmed = false;
-    object->waitWake.notify_all();
+    object->Notify();
     return kStatusSuccess;
 }
 
@@ -306,8 +338,7 @@ bool GuestObjects::SetEvent(uint32_t handle, uint32_t* previousState) {
     std::lock_guard<std::mutex> waitLock(object->waitMutex);
     if (previousState) *previousState = object->signalled ? 1 : 0;
     object->signalled = true;
-    if (object->manualReset) object->waitWake.notify_all();
-    else object->waitWake.notify_one();
+    object->Notify(object->manualReset);
     return true;
 }
 
@@ -319,6 +350,60 @@ bool GuestObjects::ClearEvent(uint32_t handle) {
     it->second->signalled = false;
     return true;
 }
+
+#ifdef __linux__
+uint32_t GuestObjects::WaitWithInterrupts(uint32_t handle, bool hasTimeout, int64_t timeout,
+                                          const std::function<WaitDelivery()>& pump) {
+    using clock = std::chrono::steady_clock;
+    const auto deadline = hasTimeout ? SteadyTimeFromNt(timeout) : clock::time_point::max();
+    std::shared_ptr<Object> object;
+    {
+        std::lock_guard lock(mutex_);
+        const auto it = byHandle_.find(handle);
+        if (it == byHandle_.end()) return kStatusInvalidHandle;
+        object = it->second;
+    }
+    // Keep the original object alive even if an interrupt closes its handle.
+    struct Registration {
+        Object& obj;
+        explicit Registration(Object& o) : obj(o) {
+            std::lock_guard lock(obj.waitMutex);
+            ++obj.interruptWaiters;
+        }
+        ~Registration() {
+            std::lock_guard lock(obj.waitMutex);
+            --obj.interruptWaiters;
+        }
+    } registration(*object);
+    auto& coordinator = GetGuestDispatcherWaitCoordinator();
+    for (;;) {
+        if (GuestRuntimeStopRequested()) throw GuestRuntimeStop{};
+        const auto generation = coordinator.Generation();
+        // Guest code can itself signal this object. Never call it under a lock.
+        const auto delivered = pump();
+        if (delivered == WaitDelivery::UserApc) return 0xc0;
+        auto wake = deadline;
+        {
+            std::lock_guard lock(object->waitMutex);
+            const auto now = clock::now();
+            if (object->info.type == GuestObjectType::Timer) {
+                object->AdvanceTimer(now);
+                if (object->signalled) {
+                    if (!object->manualReset) object->signalled = false;
+                    return kStatusSuccess;
+                }
+                if (object->timerArmed) wake = std::min(wake, object->timerDue);
+            } else if (object->ConsumeSignal()) {
+                return kStatusSuccess;
+            }
+            if (now >= deadline) return kStatusTimeout;
+            if (delivered == WaitDelivery::Pending)
+                wake = std::min(wake, now + std::chrono::milliseconds(1));
+        }
+        coordinator.WaitForChange(generation, wake != clock::time_point::max(), wake);
+    }
+}
+#endif
 
 uint32_t GuestObjects::WaitForSingleObject(uint32_t handle, bool hasTimeout, int64_t timeout) {
     std::shared_ptr<Object> object;
@@ -348,22 +433,7 @@ uint32_t GuestObjects::WaitForSingleObject(uint32_t handle, bool hasTimeout, int
             else object->waitWake.wait_until(waitLock, wake);
         }
     }
-    const auto consumeSignal = [&] {
-        if (object->info.type == GuestObjectType::Event ||
-            object->info.type == GuestObjectType::NotifyListener) {
-            if (!object->signalled) return false;
-            if (!object->manualReset) object->signalled = false;
-            return true;
-        }
-        if (object->info.type == GuestObjectType::Semaphore) {
-            if (!object->semaphoreCount) return false;
-            --object->semaphoreCount;
-            return true;
-        }
-        return object->info.type == GuestObjectType::Thread &&
-            object->thread.state == GuestThreadState::Terminated;
-    };
-    if (consumeSignal()) return kStatusSuccess;
+    if (object->ConsumeSignal()) return kStatusSuccess;
     const auto ready = [&] {
         if (GuestRuntimeStopRequested()) return true;
         if (object->info.type == GuestObjectType::Event ||
@@ -385,7 +455,7 @@ uint32_t GuestObjects::WaitForSingleObject(uint32_t handle, bool hasTimeout, int
         if (!object->waitWake.wait_for(waitLock, milliseconds(ticks / 10'000), ready)) return kStatusTimeout;
     }
     if (GuestRuntimeStopRequested()) throw GuestRuntimeStop{};
-    return consumeSignal() ? kStatusSuccess : kStatusTimeout;
+    return object->ConsumeSignal() ? kStatusSuccess : kStatusTimeout;
 }
 
 bool GuestObjects::DequeueNotification(uint32_t handle, uint32_t matchId,
@@ -434,7 +504,7 @@ uint32_t GuestObjects::BroadcastNotification(uint32_t notificationId,
         std::lock_guard<std::mutex> waitLock(object->waitMutex);
         object->notifications.emplace_back(notificationId, parameter);
         object->signalled = true;
-        object->waitWake.notify_all();
+        object->Notify();
         ++delivered;
     }
     return delivered;
@@ -492,7 +562,7 @@ uint32_t GuestObjects::ReleaseSemaphore(uint32_t handle, uint32_t releaseCount, 
     }
     if (previousCount) *previousCount = object->semaphoreCount;
     object->semaphoreCount += releaseCount;
-    object->waitWake.notify_all();
+    object->Notify();
     return kStatusSuccess;
 }
 
@@ -546,7 +616,7 @@ bool GuestObjects::SetThreadState(uint32_t guestObject, GuestThreadState state) 
     if (it == byGuestObject_.end() || it->second->info.type != GuestObjectType::Thread) return false;
     std::lock_guard<std::mutex> waitLock(it->second->waitMutex);
     it->second->thread.state = state;
-    if (state == GuestThreadState::Terminated) it->second->waitWake.notify_all();
+    if (state == GuestThreadState::Terminated) it->second->Notify();
     return true;
 }
 
@@ -557,7 +627,7 @@ bool GuestObjects::TerminateThread(uint32_t guestObject, uint32_t exitCode) {
     std::lock_guard<std::mutex> waitLock(it->second->waitMutex);
     it->second->thread.exitCode = exitCode;
     it->second->thread.state = GuestThreadState::Terminated;
-    it->second->waitWake.notify_all();
+    it->second->Notify();
     return true;
 }
 
@@ -591,7 +661,12 @@ void GuestObjects::WakeAllWaiters() {
         objects.reserve(byGuestObject_.size());
         for (const auto& [_, object] : byGuestObject_) objects.push_back(object);
     }
-    for (const auto& object : objects) object->waitWake.notify_all();
+    // Pair with the stop predicate under the wait lock. Otherwise a waiter
+    // can read the old value, miss the wake and block indefinitely.
+    for (const auto& object : objects) {
+        std::lock_guard<std::mutex> waitLock(object->waitMutex);
+        object->Notify();
+    }
 }
 
 void GuestObjects::ResetForTests(uint32_t firstGuestObject) {
