@@ -6,6 +6,8 @@
   when using Full path tracing with temporal anti-aliasing or DLAA on
   DirectX 12. Lighting now follows the same subpixel offsets as scene depth.
   No settings changes are needed.
+- Avoided extra ambient occlusion rays on fully relit surfaces when
+  rounding made the lighting weight fall just below one.
 - The native Linux package carries the updated version and changelog.
   Vulkan keeps the original lighting.
 
