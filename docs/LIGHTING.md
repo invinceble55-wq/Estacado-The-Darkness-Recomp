@@ -39,6 +39,12 @@ shadows or reflections. Very thin surfaces and fast motion can show noise,
 gaps or trails. Camera changes and the first frames of a new area can
 briefly change the lighting.
 
+When temporal anti-aliasing shifts the scene by a fraction of a pixel,
+the lighting pass accounts for the shift in both directions. Camera rays
+use the sample position of the current depth buffer. Reflections and other
+depth lookups project back to that same position. This keeps shallow
+surfaces such as distant roads from flashing between lighting methods.
+
 ## Performance and troubleshooting
 
 - Try Full at 1× internal scale before raising resolution. Lower the scale

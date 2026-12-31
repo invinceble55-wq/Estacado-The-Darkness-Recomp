@@ -1,11 +1,13 @@
 # Changelog
 
-## Unreleased
+## 0.15.2 (pre-release)
 
 - Fixed a repeating flash on distant surfaces such as the road in Chinatown
   when using Full path tracing with temporal anti-aliasing or DLAA on
   DirectX 12. Lighting now follows the same subpixel offsets as scene depth.
   No settings changes are needed.
+- The native Linux package carries the updated version and changelog.
+  Vulkan keeps the original lighting.
 
 ## 0.15.1 (pre-release)
 

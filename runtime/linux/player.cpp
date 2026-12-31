@@ -22,7 +22,7 @@
 namespace {
 using namespace native_player;
 constexpr const char* help =
-    "Estacado 0.15.1  |  Linux x86-64, Vulkan\n"
+    "Estacado 0.15.2  |  Linux x86-64, Vulkan\n"
     "Usage: ./estacado [--safe-mode | --steam-deck] [--select | extracted game directory]\n"
     "       ./estacado --check <extracted game directory>\n"
     "The first launch asks for the folder containing default.xex.\n"
@@ -88,7 +88,7 @@ int Run(int argc, char** argv, bool& blocked, bool& interactive) {
         const std::string_view arg = argv[i];
         if (!positional && arg == "--") positional = true;
         else if (!positional && arg == "--help") { std::fputs(help,stdout); return 0; }
-        else if (!positional && arg == "--version") { std::puts("Estacado 0.15.1 native Linux"); return 0; }
+        else if (!positional && arg == "--version") { std::puts("Estacado 0.15.2 native Linux"); return 0; }
         else if (!positional && arg == "--select") choose = true;
         else if (!positional && arg == "--safe-mode") safe = true;
         else if (!positional && arg == "--steam-deck") deck = true;
