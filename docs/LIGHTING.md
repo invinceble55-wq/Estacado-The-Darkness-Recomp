@@ -28,8 +28,11 @@ hardware acceleration. Other supported DirectX 12 cards use a compute shader
 that walks a tree of triangles. Both paths share the same lighting model.
 
 The game still draws the original main image, effects and interface.
-Lighting is sampled on a reduced grid and reconstructed using depth and
-colour at the internal resolution. A 4K frame does not trace six paths
+Lighting is sampled on a reduced grid. At every resolution scale, Full
+uses depth to find nearby samples on the same surface. It combines their
+lighting with fine detail from the original full-resolution material,
+including eligible Auto HD textures. This keeps texture grain and small
+edges visible without tracing extra paths. A 4K frame does not trace six paths
 at every output pixel. Translucent effects, unrecognised materials, some
 animated objects and geometry absent from the level data can give incomplete
 shadows or reflections. Very thin surfaces and fast motion can show noise,

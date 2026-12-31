@@ -14,6 +14,7 @@
 #include "world_scene.h"
 #include "world_skin_layout.h"
 #include "world_skin_lights.h"
+#include "ray_main_cs.h"
 #include "ray_world_cs.h"
 #include "ray_world_dxr_cs.h"
 #include "world_dxr.h"
@@ -167,6 +168,116 @@ struct Fixture {
         b.Transition={r,0,from,to};
         cmd->ResourceBarrier(1,&b);
     }
+    // Exercise the shipping composite with a flat surface and sub-grid
+    // markings. A lighting texel cannot see the two marked pixels, so
+    // their contrast must come from the full-resolution material.
+    void CheckMaterial(unsigned stride) {
+        constexpr unsigned side=17, row=64;  // 256-byte upload pitch
+        constexpr auto common=DXGI_FORMAT_R16G16B16A16_UNORM;
+        constexpr auto dest=D3D12_RESOURCE_STATE_COPY_DEST;
+        constexpr auto read=D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
+        constexpr auto write=D3D12_RESOURCE_STATE_UNORDERED_ACCESS;
+        D3D12_DESCRIPTOR_RANGE ranges[]{
+            {D3D12_DESCRIPTOR_RANGE_TYPE_SRV,3,0,0,0},
+            {D3D12_DESCRIPTOR_RANGE_TYPE_UAV,1,1,0,3}};
+        D3D12_ROOT_PARAMETER params[2]{};
+        params[0].ParameterType=D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS;
+        params[0].Constants={0,0,40};
+        params[1].ParameterType=D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
+        params[1].DescriptorTable={2,ranges};
+        D3D12_ROOT_SIGNATURE_DESC desc{2,params};
+        ComPtr<ID3DBlob> blob;
+        Check(D3D12SerializeRootSignature(&desc,D3D_ROOT_SIGNATURE_VERSION_1,&blob,nullptr));
+        ComPtr<ID3D12RootSignature> signature;
+        Check(device->CreateRootSignature(0,blob->GetBufferPointer(),blob->GetBufferSize(),
+                                          IID_PPV_ARGS(&signature)));
+        D3D12_COMPUTE_PIPELINE_STATE_DESC ps{};
+        ps.pRootSignature=signature.Get();
+        ps.CS={ray_main_cs,sizeof(ray_main_cs)};
+        ComPtr<ID3D12PipelineState> composite;
+        Check(device->CreateComputePipelineState(&ps,IID_PPV_ARGS(&composite)));
+        const unsigned grid=(side+stride-1)/stride;
+        Words scene(row*side),depth(row*side,Bits((1.8f/20-1.8f/22500)/(1-1.8f/22500)));
+        // Grid centres sample the unmarked material, including across
+        // the two features in row eight. The final grid cell is truncated.
+        for (unsigned y=0;y<side;++y) for (unsigned x=0;x<side;++x) {
+            uint32_t v=y==8 && x==6 ? 1048 : y==8 && x==10 ? 262 : 655;
+            scene[y*row+x*2]=v|(v<<16);
+            scene[y*row+x*2+1]=v|0xffff0000u;
+        }
+        for (int mode=0;mode<3;++mode) {
+            Check(allocator->Reset());
+            Check(cmd->Reset(allocator.Get(),composite.Get()));
+            Words indirect(row*grid);
+            for (unsigned y=0;y<grid;++y) for (unsigned x=0;x<grid;++x) {
+                auto* texel=&indirect[y*row+4*x];
+                texel[0]=texel[1]=texel[2]=Bits(mode==2 ? 0.f : .008f);
+                texel[3]=Bits(mode==1 ? 20.f : -20.f);
+            }
+            auto cpu=heap->GetCPUDescriptorHandleForHeapStart();
+            ComPtr<ID3D12Resource> uploads[3],images[3];
+            auto input=[&](unsigned i,const Words& data,unsigned width,DXGI_FORMAT fmt) {
+                uploads[i]=Upload(data);
+                images[i]=Resource(width,width,fmt,D3D12_HEAP_TYPE_DEFAULT,dest);
+                D3D12_TEXTURE_COPY_LOCATION src{},dst{};
+                src.pResource=uploads[i].Get();
+                src.Type=D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT;
+                src.PlacedFootprint={0,{fmt,width,width,1,row*4}};
+                dst.pResource=images[i].Get();
+                cmd->CopyTextureRegion(&dst,0,0,0,&src,nullptr);
+                Barrier(dst.pResource,dest,read);
+                device->CreateShaderResourceView(dst.pResource,nullptr,cpu);
+                cpu.ptr+=pitch;
+            };
+            input(0,scene,side,common);
+            input(1,depth,side,DXGI_FORMAT_R32_FLOAT);
+            input(2,indirect,grid,DXGI_FORMAT_R32G32B32A32_FLOAT);
+            auto result=Resource(side,side,common,D3D12_HEAP_TYPE_DEFAULT,write);
+            device->CreateUnorderedAccessView(result.Get(),nullptr,nullptr,cpu);
+            auto* descriptors=heap.Get();
+            cmd->SetDescriptorHeaps(1,&descriptors);
+            cmd->SetComputeRootSignature(signature.Get());
+            uint32_t p[40]{side,side,Bits(4),Bits(4)};
+            p[15]=1; p[16]=p[17]=6; p[18]=stride; p[19]=Bits(1);
+            cmd->SetComputeRoot32BitConstants(0,40,p,0);
+            cmd->SetComputeRootDescriptorTable(1,heap->GetGPUDescriptorHandleForHeapStart());
+            cmd->Dispatch((side+7)/8,(side+7)/8,1);
+            Barrier(result.Get(),write,D3D12_RESOURCE_STATE_COPY_SOURCE);
+            auto back=Resource(side*row*4,1,DXGI_FORMAT_UNKNOWN,D3D12_HEAP_TYPE_READBACK,dest);
+            D3D12_TEXTURE_COPY_LOCATION src{},dst{};
+            src.pResource=result.Get();
+            dst.pResource=back.Get();
+            dst.Type=D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT;
+            dst.PlacedFootprint={0,{common,side,side,1,row*4}};
+            cmd->CopyTextureRegion(&dst,0,0,0,&src,nullptr);
+            Check(cmd->Close());
+            ID3D12CommandList* lists[]{cmd.Get()};
+            queue->ExecuteCommandLists(1,lists);
+            Check(queue->Signal(fence.Get(),++id));
+            Check(fence->SetEventOnCompletion(id,nullptr));
+            Check(device->GetDeviceRemovedReason());
+            void* mapped=nullptr;
+            Check(back->Map(0,nullptr,&mapped));
+            auto sample=[&](unsigned x,unsigned y) {
+                return int(static_cast<const uint16_t*>(mapped)[y*row*2+x*4]);
+            };
+            const int bright=sample(6,8),dark=sample(10,8),plain=sample(8,8),edge=sample(15,15);
+            std::printf("material stride %u, mode %d: bright %d, dark %d, plain %d, edge %d\n",
+                        stride,mode,bright,dark,plain,edge);
+            D3D12_RANGE noWrite{};
+            back->Unmap(0,&noWrite);
+            if (mode==0) {
+                Require(std::abs(plain-524)<=2 && std::abs(edge-524)<=2,"Uniform lighting changed");
+                Require(bright>760 && dark<290,"Relit surface lost sub-grid detail");
+            } else if (mode==1) {
+                Require(std::abs(bright-1572)<=2 && std::abs(dark-786)<=2,
+                        "Additive reflection was modulated by material detail");
+            } else {
+                Require(bright==0 && dark==0 && plain==0,"Light leaked into unlit surface");
+            }
+        }
+    }
+
     Color Run(const Words& scene,float z=20,bool spec=false,int moving=0,unsigned paths=6,
               unsigned stride=2,bool projection=false) {
         Check(allocator->Reset());
@@ -308,6 +419,10 @@ int main(int argc,char** argv) try {
     auto resampled=gpu.Run(front,20,false,0,6,6,true);
     Require(resampled[0]>.01f && std::abs(resampled[3]+20.f)<.01f,"Projection or lighting stride");
     Require(gpu.Run(front)==direct,"Non-deterministic output");
+    gpu.CheckMaterial(2);
+    gpu.CheckMaterial(4);
+    gpu.CheckMaterial(6);
+    gpu.CheckMaterial(16);
     std::puts("World lighting GPU checks passed");
     return 0;
 } catch(const std::exception& e) {

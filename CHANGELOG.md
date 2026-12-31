@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.15.1 (pre-release)
+
+- Fixed flat, soft surfaces with **Path tracing > Full** on DirectX 12.
+  Plaster, wood and road markings now retain fine detail from the original
+  material or Auto HD while keeping the traced lighting and reflections.
+  This applies at 1×, 2× and 3× resolution scale.
+- Skipped redundant screen-space occlusion rays on pixels where the traced
+  lighting fully replaces the original shading. The path count, bounce limit
+  and reflection settings are unchanged.
+- Vulkan and native Linux keep the original lighting. No settings changes
+  are needed.
+
 ## 0.15.0 (pre-release)
 
 - Added an experimental native Linux x86-64 player with Vulkan, a game
