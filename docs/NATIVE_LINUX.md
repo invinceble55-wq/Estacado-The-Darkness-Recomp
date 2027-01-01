@@ -29,6 +29,19 @@ It cannot test the Vulkan driver or guarantee that every asset is present.
 Keep the original filenames, directory structure and all files together.
 When more than one file differs only in case, use the exact original spelling.
 
+## Portable folders
+
+Create an empty `portable.txt` beside `estacado` before starting it.
+Put your extracted game in `game/` there, including `default.xex`, `System`
+and `Content`. Saves, screenshots and player settings use `runtime_data/`.
+Close the game and move the whole directory. No change to the working
+directory or drive mount point is required. Folders selected outside this
+installation still need to be accessible at their original path.
+
+Use a Linux filesystem with owner-only write permissions for the save
+folder. The native profile is separate from Proton. Enabling the marker
+starts a local profile and leaves existing per-user saves in place.
+
 ## In-game settings and Photo Mode
 
 Use **Options > PC Settings** on the title or pause screen to change output

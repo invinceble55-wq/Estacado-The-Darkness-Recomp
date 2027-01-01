@@ -86,6 +86,26 @@ int main() {
       sent += ml::Next(hfr, 2.5, 1.2, int64_t(frame) * kHz / 144, kHz).send ? 1 : 0;
     }
     check(sent == 144, "every 144 Hz frame sends its own command");
+    ml::State fast;
+    int frames = 0, sum = 0;
+    for (int i = 0; i < 2400; ++i) {
+      ml::Accumulate(fast, 1, 0, 0.25, false);
+      const int64_t tick = int64_t(i)*kHz/240 + ((i & 1) ? 0 : kHz/5000);
+      const auto c = ml::Next(fast, 1, 1, tick, kHz);
+      frames += c.send;
+      sum += c.yawUnits;
+    }
+    check(frames == 2400 && sum == 7200, "240 Hz jitter never doubles a mouse step");
+    ml::Reset(fast);
+    int burst = 0;
+    for (int i = 0; i < 1000; ++i) {
+      ml::Accumulate(fast, 1, 0, 1, false);
+      burst += ml::Next(fast, 1, 1, int64_t(i)*kHz/1000, kHz).send;
+    }
+    check(burst <= 241 && burst >= 199, "high polling cannot overfill the command ring");
+    ml::Reset(fast);
+    ml::Accumulate(fast, 0, INT32_MIN, 1.0, false);
+    check(ml::Next(fast, 1, 1, 1000, kHz).pitchUnits == 30000, "safe extreme pitch inversion");
   }
   {
     // Command ring room: half the ring (at least 8 entries) stays free for

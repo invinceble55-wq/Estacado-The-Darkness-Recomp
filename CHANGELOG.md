@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.16.1 (pre-release)
+
+- Choose where to extract your disc on Windows or Proton. The launcher
+  checks free space at the destination and stages the installation there.
+- Select Portable during setup or convert an existing installation from
+  Profiles & saves. Local paths follow the folder when you move it.
+  The native Linux player also recognises the portable.txt marker.
+- Direct3D 12 and Vulkan can load supported high-resolution colour and depth
+  surfaces without an intermediate copy. Other formats keep the original path.
+- Preserve fractional mouse movement and smooth very slow right-stick turns.
+- Reduce grain from Automatic HD textures, protect likely normal maps in
+  every preset and add launcher controls to open and rescan the pack folder.
+
 ## 0.16.0 (pre-release)
 
 - Added native PC Settings pages to the title and pause menus. The full

@@ -14,6 +14,8 @@ after changing it. Set it to **Off** to return to the original textures.
 You do not need a pack, a separate AI download or an internet connection.
 A small neural network trained on synthetic patterns runs locally. It
 enhances eligible surfaces in the background as the game loads them.
+The upscaler reduces sharpening on scattered bright pixels and repeated
+grain. All levels skip likely normal maps and packed colour masks.
 Original textures stay visible until the replacements are ready. The
 results stay in memory for the session. Your game files stay untouched.
 
@@ -34,13 +36,15 @@ results stay in memory for the session. Your game files stay untouched.
 
 ## Installing a player-made pack
 
-1. Put the pack in the `texture_packs` folder in the game folder (next to
-   `TheDarkness.exe`). Create the folder if it's missing. Each pack can stay in
-   its own subfolder, for example `texture_packs\Street Pack\...`; several
-   packs can sit side by side.
-2. Turn on **Graphics Quality > HD texture packs** in the launcher, or in the
-   in-game settings (F1). In game the switch is marked *next start*: it takes
-   effect the next time the game starts.
+1. In the launcher, open **Settings > Graphics Quality > Open texture packs
+   folder**. This opens `texture_packs` beside `TheDarkness.exe`. Extract
+   each Estacado pack to its own subfolder. Look for DDS files with names
+   such as `0123456789abcdef.dds`. A mod that replaces game archives, or
+   one that uses a different naming scheme, needs its own installation
+   instructions. Do not rename its files to arbitrary IDs.
+2. Click **Rescan**, then enable **HD texture packs** and restart the game.
+   The launcher counts matching filenames. It can check the contents of
+   individual files only when the game requests a texture.
 
 The switch is greyed out while no pack is installed. With a pack installed the
 settings show what it costs:

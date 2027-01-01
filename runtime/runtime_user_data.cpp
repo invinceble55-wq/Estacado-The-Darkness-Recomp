@@ -1,5 +1,6 @@
 // Saves and settings per user (0.9.1): see runtime_user_data.h.
 #include "runtime_user_data.h"
+#include "runtime_game_setup.h"
 
 #include "product_name.h"
 
@@ -524,4 +525,175 @@ RuntimeUserDataCopy RuntimeImportUserData(const RuntimeUserDataLayout& layout,
         WriteNote(layout.gameFolder, layout.root, true, copy);
     }
     return copy;
+}
+
+namespace {
+// An exclusive scratch directory on the destination volume. Never reclaim an
+// existing game.partial, a path from the config or a previous user's files.
+struct SetupStage {
+    fs::path dir;
+    std::vector<fs::path> placed;
+    bool committed = false;
+    explicit SetupStage(const fs::path& parent) {
+        auto candidate = parent / (L".estacado-setup-" + std::to_wstring(GetCurrentProcessId()) +
+                                    L"-" + std::to_wstring(GetTickCount64()));
+        if (!fs::create_directory(candidate)) throw std::runtime_error("Setup folder is busy.");
+        dir = std::move(candidate);
+    }
+    void Publish(const fs::path& part) {
+        const auto source = dir / part;
+        const auto final = dir.parent_path() / part;
+        fs::create_directories(final.parent_path());
+        placed.push_back(part);
+        if (!MoveFileExW(source.c_str(), final.c_str(), MOVEFILE_WRITE_THROUGH)) {
+            placed.pop_back();
+            throw std::runtime_error("Cannot install without replacing files at " + Utf8(final));
+        }
+    }
+    ~SetupStage() {
+        if (dir.empty()) return;
+        if (!committed) {
+            for (auto it = placed.rbegin(); it != placed.rend(); ++it) {
+                MoveFileW((dir.parent_path() / *it).c_str(), (dir / *it).c_str());
+            }
+        }
+        std::error_code ec;
+        const DWORD attributes = GetFileAttributesW(dir.c_str());
+        if (attributes != INVALID_FILE_ATTRIBUTES && !(attributes & FILE_ATTRIBUTE_REPARSE_POINT))
+            fs::remove_all(dir, ec);
+    }
+};
+bool SamePlace(const fs::path& a, const fs::path& b) {
+    std::error_code ec;
+    return fs::equivalent(a,b,ec) && !ec;
+}
+void RequirePlain(const fs::path& path) {
+    const auto attrs = GetFileAttributesW(path.c_str());
+    if (attrs == INVALID_FILE_ATTRIBUTES || (attrs & FILE_ATTRIBUTE_REPARSE_POINT))
+        throw std::runtime_error("Cannot copy a link or inaccessible file: " + Utf8(path));
+}
+} // namespace
+
+bool RuntimeInstallGame(const RuntimeInstallRequest& request,
+                        const RuntimeInstallProgress& progress, std::string& error) try {
+    namespace setup = darkness::game_setup;
+    const auto& original = request.layout;
+    const bool portable = request.portable || original.mode == RuntimeUserDataMode::kPortable;
+    const auto data = portable ? original.gameFolder : original.localData;
+    const auto parent = (!portable && !request.extractionParent.empty()) ? request.extractionParent : data;
+    const auto target = parent / setup::kExtractedFolderName;
+    error.clear();
+    if (!parent.is_absolute() || !request.source.is_absolute() || !data.is_absolute()) {
+        error = "Choose a full installation path.";
+        return false;
+    }
+    if (!request.image && !portable)
+        return setup::WriteGameLocation(data, request.source, &error);
+
+    UserDataLock lock;
+    if (!lock.acquired()) { error = "Saves are in use."; return false; }
+    const bool newGame = request.image || !SamePlace(request.source, target);
+    if (newGame && fs::exists(target)) {
+        error = "A game folder already exists. Choose the existing game folder or another location. " +
+            Utf8(target);
+        return false;
+    }
+    if (!request.image && !IsFile(request.source / L"default.xex")) {
+        error = "The game folder no longer contains default.xex.";
+        return false;
+    }
+    fs::create_directories(parent);
+    std::vector<std::pair<fs::path,fs::path>> copies;
+    std::vector<fs::path> parts;
+    uint64_t bytes = request.image ? request.discBytes : 0;
+    auto addFile = [&](const fs::path& src, const fs::path& relative) {
+        const auto size = fs::file_size(src);
+        if (size > UINT64_MAX - bytes) throw std::runtime_error("Install size overflow.");
+        bytes += size;
+        copies.emplace_back(src,relative);
+    };
+    auto collect = [&](const fs::path& src, const fs::path& rel, bool component) {
+        if (!fs::exists(src) || SamePlace(src,parent / rel)) return;
+        RequirePlain(src);
+        if (component && fs::exists(parent / rel))
+            throw std::runtime_error("Portable destination already contains " + Utf8(parent / rel) +
+                                     ". Back it up before converting.");
+        if (fs::is_directory(src)) {
+            for (const auto& entry : fs::recursive_directory_iterator(src)) {
+                RequirePlain(entry.path());
+                if (entry.is_regular_file()) addFile(entry.path(),rel / entry.path().lexically_relative(src));
+            }
+        } else addFile(src,rel);
+        if (component) parts.push_back(rel);
+    };
+    if (newGame) {
+        if (!request.image) {
+            // Never copy an entire arbitrary folder selected by the player.
+            for (const auto& child : fs::directory_iterator(request.source)) {
+                const auto name = child.path().filename();
+                const auto text = name.wstring();
+                if (!_wcsicmp(text.c_str(),L"default.xex") || !_wcsicmp(text.c_str(),L"System") ||
+                    !_wcsicmp(text.c_str(),L"ExtraContent") || !_wcsicmp(text.c_str(),L"Content") ||
+                    !_wcsnicmp(text.c_str(),L"Content_",8)) {
+                    collect(child.path(),fs::path(L"game") / name,false);
+                }
+            }
+        }
+        parts.push_back(L"game");
+    }
+    const bool convert = portable && original.mode != RuntimeUserDataMode::kPortable;
+    if (convert) {
+        const auto runtime = parent/L"runtime_data";
+        if (fs::exists(runtime)) RequirePlain(runtime);
+        for (auto name : {L"content", L"screenshots", L"save_backups", L"launcher_prefs.toml",
+                          L"gpu_calibration.toml", L"last-working.toml", L"custom-profile-1.toml",
+                          L"custom-profile-2.toml", L"custom-profile-3.toml"}) {
+            collect(original.root / name, fs::path(L"runtime_data") / name, true);
+        }
+        collect(original.configPath, L"TheDarkness.pc.toml",true);
+        collect(original.localData / L"language_packs", L"language_packs",true);
+    }
+    const auto free = fs::space(parent).available;
+    constexpr uint64_t margin = 256ull << 20;
+    if (bytes > free || free - bytes < margin) {
+        error = Utf8(parent) + " requires " + std::to_string((bytes >> 20)+257) +
+                " MiB with reserve, " + std::to_string(free >> 20) + " MiB available.";
+        return false;
+    }
+    SetupStage stage(parent);
+    auto update = [&](uint64_t done) {
+        if (progress && !progress(done,bytes)) { error = "cancelled"; return false; }
+        return true;
+    };
+    if (!update(0)) return false;
+    if (request.image && !setup::ExtractDiscImage(request.source, stage.dir / L"game",
+            [&](uint64_t done,uint64_t) { return update(done); }, &error)) return false;
+    RuntimeUserDataCopy copied;
+    for (const auto& pair : copies) {
+        if (!CopyChecked(pair.first,stage.dir / pair.second,copied)) {
+            error = copied.error;
+            return false;
+        }
+        if (!update(copied.bytes+(request.image ? request.discBytes : 0))) return false;
+    }
+    if (newGame && !IsFile(stage.dir / L"game" / L"default.xex")) {
+        error = "Copy is missing default.xex.";
+        return false;
+    }
+    for (const auto& part : parts) {
+        // Empty optional folders have no files to publish.
+        if (fs::exists(stage.dir/part)) stage.Publish(part);
+    }
+    if (convert) {
+        std::ofstream marker(stage.dir / kRuntimePortableMarker,std::ios::binary);
+        marker.close();
+        if (!marker) { error = "Cannot enable portable mode."; return false; }
+        stage.Publish(kRuntimePortableMarker);
+    }
+    if (!setup::WriteGameLocation(data,target,&error)) return false;
+    stage.committed = true;
+    return true;
+} catch (const std::exception& e) {
+    error = e.what();
+    return false;
 }

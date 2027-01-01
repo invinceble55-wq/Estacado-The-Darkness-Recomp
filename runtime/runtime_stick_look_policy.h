@@ -17,12 +17,11 @@
 //
 // The hook runs the same emitter with a 1/300 s interval, so the view turns
 // on every displayed frame up to 300 FPS. Sending more often would truncate
-// more often (slower fine aiming), so sub-unit remainders carry from one
-// command to the next and are dropped exactly where the title's own 1/120 s
-// cadence would have sent - and truncated - a command. At 60 FPS and below
-// every command is a cadence command: the stream is the title's, argument for
-// argument. Above that, the rotation that reaches the title by each cadence
-// point is what the title would have sent, only spread over the frames.
+// more often (slower fine aiming). For normal turns restore the original
+// truncation at the game's cadence. For fine aim keep the fractional rotation
+// across cadence boundaries. Otherwise a small steady deflection that yields
+// less than one unit per command alternates between stalls and jumps as the
+// render interval fluctuates. Release or reversal discards stale fractions.
 // Nothing else changes: the emitter still decides, measures and stores its
 // own time; the look velocity, acceleration and zoom scaling are the title's.
 //
@@ -141,6 +140,7 @@ struct Tracker {
   double cadenceTime = 0.0;  // when the title's own 1/120 s cadence last sent
   double carryYaw = 0.0;
   double carryPitch = 0.0;
+  double retainYaw = 0.0, retainPitch = 0.0;
   bool haveTick = false;
   int64_t lastTick = 0;
   double frameSeconds = 0.0;  // average client frame interval (host clock)
@@ -196,8 +196,8 @@ inline bool AfterSend(Tracker& tracker, double lookTime, float timeScale, float 
   }
   tracker.haveCadence = true;
   tracker.cadenceTime = lookTime;
-  tracker.carryYaw = 0.0;
-  tracker.carryPitch = 0.0;
+  tracker.carryYaw *= tracker.retainYaw;
+  tracker.carryPitch *= tracker.retainPitch;
   return true;
 }
 
@@ -207,8 +207,16 @@ struct Look {
 };
 
 inline Look CarryLook(Tracker& tracker, float argX, float argY, float sensX, float sensY) {
-  Look look{CarryAxis(argX, sensX, kYawScale, tracker.carryYaw),
-            CarryAxis(argY, sensY, kPitchScale, tracker.carryPitch)};
+  auto axis = [](float arg, float sensitivity, float scale, double carry, double& retain) {
+    const double units = TitleUnitsFloat(arg, sensitivity, scale);
+    // Keep tiny inputs accurate. Taper to the original behaviour at six
+    // encoded units so crossing the boundary does not produce a speed step.
+    retain = std::fmin(1.0, std::fmax(0.0, (6.0 - std::fabs(units)) * 0.25));
+    if (!std::isfinite(units) || units == 0 || carry * units < 0) carry = 0;
+    return CarryAxis(arg, sensitivity, scale, carry);
+  };
+  Look look{axis(argX, sensX, kYawScale, tracker.carryYaw, tracker.retainYaw),
+            axis(argY, sensY, kPitchScale, tracker.carryPitch, tracker.retainPitch)};
   tracker.carryYaw = look.yaw.carry;
   tracker.carryPitch = look.pitch.carry;
   return look;

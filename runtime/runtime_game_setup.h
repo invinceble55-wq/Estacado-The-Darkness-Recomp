@@ -3,9 +3,8 @@
 // The player's own copy of the game (first-run setup in the launcher, game
 // location in the runtime). The recompiled code matches exactly one
 // default.xex: The Darkness, Xbox 360, USA/Europe disc (title 545407EE). A
-// player points the launcher at an extracted game folder (remembered in
-// TheDarkness.game.toml next to the executables) or at a disc image, which is
-// extracted into the "game" folder next to the executables.
+// player selects an existing extraction or chooses where to extract their
+// disc. Portable installations use a relative game path beside the launcher.
 
 #include <cstdint>
 #include <filesystem>
@@ -29,8 +28,8 @@ std::string FileSha256(const std::filesystem::path& path);
 // SHA-256 of bytes as lower-case hex.
 std::string BytesSha256(const uint8_t* data, size_t size);
 
-// The game folder named in <executable directory>/TheDarkness.game.toml
-// (game_folder = "<UTF-8 path>"), if the file names one.
+// Relative entries resolve beside TheDarkness.game.toml, independently of the
+// working directory. External installations retain their absolute location.
 std::optional<std::filesystem::path> ReadGameLocation(
     const std::filesystem::path& executableDirectory);
 bool WriteGameLocation(const std::filesystem::path& executableDirectory,

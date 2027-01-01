@@ -142,10 +142,11 @@ folder of your choice (not inside *Program Files*). Or build it yourself: see
 1. Run `TheDarknessSettings.exe` (the launcher).
 2. On the first start it asks for your game: **Choose disc image...** (your
    `.iso`) or **Choose game folder...** (a folder with the extracted files, the
-   one that contains `default.xex`). It checks that the version is supported;
-   the launcher extracts a disc image to `%LOCALAPPDATA%\Estacado\game` by
-   default, or to `game` beside the launcher in portable mode. Setup shows
-   the exact destination. If you choose an existing folder, it stays in place.
+   one that contains `default.xex`). In **Standard** mode, select **Change
+   extraction folder...** to put the extracted `game` folder on another drive.
+   The default is `%LOCALAPPDATA%\Estacado\game`. Already extracted folders
+   stay in place. **Portable** copies or extracts the game beside the launcher.
+   Setup checks the selected drive for free space before copying.
 3. Pick a preset (Enhanced is recommended), adjust anything you like and press
    **Play**.
 
@@ -187,10 +188,13 @@ over the old one without touching your progress.
 - **0.9.0 in another folder:** in the launcher, **About**, then **Import
   saves...**, and choose the old folder. Saves already in Saved Games are kept
   under a new name, never overwritten.
-- **Portable (USB drive, a folder copied to a Steam Deck or another PC):** put
-  an empty file named `portable.txt` next to `TheDarkness.exe`. Saves and
-  settings then stay inside the game folder (`TheDarkness.pc.toml` and
-  `runtime_data`), as in 0.9.0.
+- **Portable** keeps your settings, profiles, saves, screenshots, graphics cache
+  and game files together. Select it during setup, or choose **Profiles & saves
+  > Convert to portable mode... > Copy and switch** in an existing installation.
+  Allow room for a second copy. The originals remain available, and setup stops
+  if it would overwrite files. Close Estacado, then move the entire folder.
+  The `portable.txt` marker enables this mode. The local `game` path follows
+  the launcher when the drive letter changes.
 
 ## Settings overview
 

@@ -300,6 +300,11 @@ std::string WideToUtf8(std::wstring_view value) {
 
 std::filesystem::path RuntimeGraphicsCacheBase(
     const std::filesystem::path& executableDirectory) {
+    std::error_code ec;
+    if (!executableDirectory.empty() &&
+        std::filesystem::is_regular_file(executableDirectory / L"portable.txt", ec)) {
+        return executableDirectory / L"runtime_data" / L"cache";
+    }
     DWORD required = GetEnvironmentVariableW(L"LOCALAPPDATA", nullptr, 0);
     if (required > 1) {
         std::vector<wchar_t> value(required);

@@ -7,7 +7,7 @@
 #include <system_error>
 #include <vector>
 
-// Store a single literal absolute path. It is never passed to a shell.
+// Paths are literal. Relative paths are anchored to the portable installation.
 namespace native_player {
 namespace fs = std::filesystem;
 
@@ -56,9 +56,21 @@ inline std::string ReadProfileFile(const fs::path& path) {
 }
 
 inline fs::path PreviousGame(const LinuxSaveRoot& profile) {
-    const auto path = profile.path() / "game-directory";
-    const auto bytes = ReadProfileFile(path);
-    return GameFolder(bytes) ? fs::path(bytes) : fs::path{};
+    const auto& root = profile.portable_root();
+    const fs::path saved = ReadProfileFile(profile.path() / "game-directory");
+    if (saved.is_absolute() && GameFolder(saved)) return saved;
+    if (root.empty()) return {};
+    const auto local = saved.lexically_normal();
+    if (!local.empty() && local.is_relative() && *local.begin() != "..") {
+        std::error_code ec;
+        const auto resolved = fs::canonical(root / local, ec);
+        const auto relative = resolved.lexically_relative(root);
+        if (!ec && !relative.empty() && *relative.begin() != ".." && GameFolder(resolved))
+            return resolved;
+    }
+    // A freshly unpacked portable copy needs no folder picker.
+    const auto game = root / "game";
+    return GameFolder(game) ? game : fs::path{};
 }
 
 inline void WriteProfileFile(const fs::path& target, const std::string& bytes) {
@@ -86,8 +98,13 @@ inline void RememberGame(const LinuxSaveRoot& profile, const fs::path& game) {
     const auto& bytes = game.native();
     if (!GameFolder(game) || bytes.size() > 4096 || bytes.find('\0') != std::string::npos)
         throw std::invalid_argument("Select the extracted game folder containing default.xex, Content and System.");
-    if (PreviousGame(profile) == game) return;
+    const auto& root = profile.portable_root();
+    fs::path stored = game;
+    if (!root.empty()) {
+        const auto local = game.lexically_relative(root);
+        if (!local.empty() && *local.begin() != "..") stored = local;
+    }
     const auto target = profile.path() / "game-directory";
-    WriteProfileFile(target, bytes);
+    if (ReadProfileFile(target) != stored.native()) WriteProfileFile(target, stored.native());
 }
 }  // namespace native_player

@@ -255,6 +255,16 @@ add_executable(gpu_scaled_resolve_replication_test gpu_scaled_resolve_replicatio
 target_link_libraries(gpu_scaled_resolve_replication_test PRIVATE d3d12 d3dcompiler)
 add_test(NAME gpu_scaled_resolve_replication COMMAND gpu_scaled_resolve_replication_test)
 
+set(DARKNESS_TEST_REXGLUE "${CMAKE_CURRENT_LIST_DIR}/../../external/ReXGlue")
+add_executable(gpu_vulkan_direct_load_test gpu_vulkan_direct_load_test.cpp)
+target_compile_options(gpu_vulkan_direct_load_test PRIVATE /EHsc)
+target_include_directories(gpu_vulkan_direct_load_test PRIVATE
+    "${DARKNESS_TEST_REXGLUE}/thirdparty/volk"
+    "${DARKNESS_TEST_REXGLUE}/thirdparty/vulkan-headers/include"
+    "${DARKNESS_TEST_REXGLUE}/src")
+add_test(NAME gpu_vulkan_direct_load COMMAND gpu_vulkan_direct_load_test)
+set_tests_properties(gpu_vulkan_direct_load PROPERTIES SKIP_RETURN_CODE 77)
+
 add_executable(gpu_texture_local_x_address_policy_test
     gpu_texture_local_x_address_policy_test.cpp)
 target_compile_definitions(gpu_texture_local_x_address_policy_test PRIVATE
@@ -959,7 +969,6 @@ target_include_directories(pc_config_contract_test PRIVATE
 target_link_libraries(pc_config_contract_test PRIVATE tomlplusplus::tomlplusplus)
 add_test(NAME pc_config_contract COMMAND pc_config_contract_test)
 
-set(DARKNESS_TEST_REXGLUE "${CMAKE_CURRENT_LIST_DIR}/../../external/ReXGlue")
 set(DARKNESS_TEST_IMGUI "${DARKNESS_TEST_REXGLUE}/thirdparty/imgui")
 add_executable(auto_hd_test auto_hd_test.cpp)
 target_include_directories(auto_hd_test PRIVATE "${DARKNESS_TEST_REXGLUE}/include")

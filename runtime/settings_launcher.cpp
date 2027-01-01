@@ -117,6 +117,11 @@ struct Launcher {
     // Logs, language packs, an extracted disc image and the game-location
     // file: userData.localData (runtime_user_data.h).
     std::filesystem::path dataDirectory;
+    std::filesystem::path extractionParent;
+    bool portableSetup = false;
+    bool portableConversion = false;
+    uint64_t freeBytes = 0;
+    ULONGLONG spaceChecked = 0;
     std::filesystem::path runtimeExecutable;
     std::filesystem::path presetDirectory;
     std::filesystem::path activeConfig;
@@ -605,10 +610,11 @@ void CheckGame(Launcher& app) {
 }
 
 // A file (disc image) or folder picked with the Windows dialog.
-enum class Pick { kGameFolder, kDiscImage, kLanguagePack, kSavesFolder };
+enum class Pick { kGameFolder, kDiscImage, kLanguagePack, kSavesFolder, kDestination };
 
 std::optional<std::filesystem::path> PickPath(const Launcher& app, Pick pick) {
-    const bool folder = pick == Pick::kGameFolder || pick == Pick::kSavesFolder;
+    const bool folder = pick == Pick::kGameFolder || pick == Pick::kSavesFolder ||
+                        pick == Pick::kDestination;
     const HRESULT com = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
     std::optional<std::filesystem::path> picked;
     IFileOpenDialog* dialog = nullptr;
@@ -629,7 +635,8 @@ std::optional<std::filesystem::path> PickPath(const Launcher& app, Pick pick) {
         }
         dialog->SetOptions(options);
         const std::wstring title = Utf8ToWide(
-            Tr(app, pick == Pick::kGameFolder    ? "Choose the game folder (it contains default.xex)"
+            Tr(app, pick == Pick::kDestination ? "Choose where to create the game folder"
+                    : pick == Pick::kGameFolder    ? "Choose the game folder (it contains default.xex)"
                     : pick == Pick::kSavesFolder ? "Choose the folder of the older version (it "
                                                    "contains TheDarkness.exe)"
                     : pick == Pick::kDiscImage   ? "Choose the disc image"
@@ -667,7 +674,10 @@ void StartJob(GameSetupJob& job, std::function<void(GameSetupJob&)> work) {
     job.done = 0;
     job.total = 0;
     job.step = GameSetupJob::Step::kChecking;
-    job.worker = std::thread([&job, work = std::move(work)]() { work(job); });
+    job.worker = std::thread([&job, work = std::move(work)]() {
+        try { work(job); }
+        catch (const std::exception& e) { FinishJob(job, false, "Setup failed.", e.what()); }
+    });
 }
 
 // The detailed version report (names, sizes and hashes; no game data) in
@@ -695,10 +705,33 @@ std::string DifferentVersionText(const setup::XexIdentity& identity) {
                  "(for example localised releases).";
 }
 
-// A folder with the extracted game: checked, then remembered.
+RuntimeInstallRequest InstallRequest(const Launcher& app, const std::filesystem::path& source) {
+    RuntimeInstallRequest request;
+    request.layout = app.userData;
+    request.source = source;
+    request.portable = app.portableSetup || app.userData.mode == RuntimeUserDataMode::kPortable;
+    request.extractionParent = app.extractionParent;
+    return request;
+}
+
+void InstallGame(GameSetupJob& job, const RuntimeInstallRequest& request) {
+    RuntimeSingleInstance lock(kRuntimeTitleLockName);
+    if (!lock.acquired()) return FinishJob(job, false, "Close the game before setup.");
+    std::string error;
+    const bool ok = RuntimeInstallGame(request, [&](uint64_t done, uint64_t total) {
+        job.done = done;
+        job.total = total;
+        job.step = GameSetupJob::Step::kExtracting;
+        return !job.cancel.load();
+    }, error);
+    FinishJob(job, ok, ok ? "Game files ready." :
+        (job.cancel ? "Setup cancelled." : "Unable to install the game."), error);
+}
+
+// A folder with the extracted game: checked, then remembered or copied.
 void SetUpFromFolder(Launcher& app, std::filesystem::path folder) {
     const std::filesystem::path directory = app.dataDirectory;
-    StartJob(*app.job, [directory, folder](GameSetupJob& job) {
+    StartJob(*app.job, [directory, folder, request = InstallRequest(app, folder)](GameSetupJob& job) {
         const setup::GameCheck check = setup::CheckGameFolder(folder);
         switch (check.status) {
             case setup::GameStatus::kMissing:
@@ -717,11 +750,7 @@ void SetUpFromFolder(Launcher& app, std::filesystem::path folder) {
         if (check.identity.match == setup::XexMatch::kSameCode) {
             WriteVersionReport(directory, check.identity, (folder / L"default.xex").u8string());
         }
-        std::string error;
-        if (!setup::WriteGameLocation(directory, folder, &error)) {
-            return FinishJob(job, false, "Unable to save the game location.", error);
-        }
-        FinishJob(job, true, "Game files ready.");
+        InstallGame(job, request);
     });
 }
 
@@ -730,7 +759,7 @@ void SetUpFromFolder(Launcher& app, std::filesystem::path folder) {
 // looks like a game).
 void SetUpFromImage(Launcher& app, std::filesystem::path image) {
     const std::filesystem::path directory = app.dataDirectory;
-    StartJob(*app.job, [directory, image](GameSetupJob& job) {
+    StartJob(*app.job, [directory, image, request = InstallRequest(app, image)](GameSetupJob& job) mutable {
         const setup::DiscImageInfo info = setup::InspectDiscImage(image);
         if (!info.ok) return FinishJob(job, false, "Unable to use this disc image.", info.error);
         if (info.xexSha256.empty()) {
@@ -745,48 +774,9 @@ void SetUpFromImage(Launcher& app, std::filesystem::path image) {
         if (info.xex.match == setup::XexMatch::kSameCode) {
             WriteVersionReport(directory, info.xex, image.u8string() + " (default.xex)");
         }
-        const std::filesystem::path target = directory / setup::kExtractedFolderName;
-        const std::filesystem::path partial = directory / L"game.partial";
-        std::error_code error;
-        if (std::filesystem::exists(target, error)) {
-            return FinishJob(job, false,
-                             "The extraction folder already exists. Choose that game folder "
-                             "if it contains default.xex, or move it before trying again.",
-                             target.u8string());
-        }
-        ULARGE_INTEGER available{};
-        if (GetDiskFreeSpaceExW(directory.c_str(), &available, nullptr, nullptr) &&
-            available.QuadPart < info.bytes + (256ull << 20)) {
-            return FinishJob(job, false, "Not enough free disk space for extraction.",
-                             directory.u8string() + "  " + std::to_string((info.bytes >> 20) + 256) + " MB needed");
-        }
-        std::filesystem::remove_all(partial, error);
-        job.total = info.bytes;
-        job.step = GameSetupJob::Step::kExtracting;
-        std::string extractError;
-        const bool extracted = setup::ExtractDiscImage(
-            image, partial,
-            [&job](uint64_t done, uint64_t total) {
-                job.done = done;
-                job.total = total;
-                return !job.cancel.load();
-            },
-            &extractError);
-        if (!extracted) {
-            std::filesystem::remove_all(partial, error);
-            return FinishJob(job, false,
-                             job.cancel ? "Extraction cancelled." : "Extraction failed.",
-                             job.cancel ? std::string() : extractError);
-        }
-        std::filesystem::rename(partial, target, error);
-        if (error) {
-            return FinishJob(job, false, "Unable to rename the extracted folder.", error.message());
-        }
-        std::string writeError;
-        if (!setup::WriteGameLocation(directory, target, &writeError)) {
-            return FinishJob(job, false, "Unable to save the game location.", writeError);
-        }
-        FinishJob(job, true, "Game files ready.");
+        request.image = true;
+        request.discBytes = info.bytes;
+        InstallGame(job, request);
     });
 }
 
@@ -825,12 +815,50 @@ void DrawGameSetup(Launcher& app) {
     if (app.titleFont) ImGui::PopFont();
     ImGui::Separator();
     ImGui::Spacing();
-    paragraph(Tr(app, "The game needs your own copy of The Darkness for Xbox 360 (the "
-                      "USA/Europe disc, or a release with the same code such as a localised "
-                      "one). Choose a disc image (.iso) or a folder with the extracted game "
-                      "files (the folder that contains default.xex). Disc image extraction "
-                      "folder (about 7 GB)"));
-    paragraph((app.dataDirectory / setup::kExtractedFolderName).u8string(), true);
+    paragraph(Tr(app, "Choose your Xbox 360 disc image (.iso) or the extracted folder containing default.xex."));
+    const bool busy = step == GameSetupJob::Step::kChecking || step == GameSetupJob::Step::kExtracting;
+    const bool alreadyPortable = app.userData.mode == RuntimeUserDataMode::kPortable;
+    ImGui::BeginDisabled(busy);
+    ImGui::Spacing();
+    if (!alreadyPortable) {
+        if (ImGui::RadioButton(Shown(app,Tr(app,"Standard")).c_str(), !app.portableSetup)) {
+            app.portableSetup = false;
+            app.spaceChecked = 0;
+        }
+        ImGui::SameLine();
+        if (ImGui::RadioButton(Shown(app,Tr(app,"Portable")).c_str(), app.portableSetup)) {
+            app.portableSetup = true;
+            app.spaceChecked = 0;
+        }
+    }
+    const bool portable = alreadyPortable || app.portableSetup;
+    if (portable) {
+        paragraph(Tr(app,"Portable mode copies game files, saves and settings beside the launcher. Originals stay in place."));
+    } else {
+        paragraph(Tr(app,"Existing game folders stay in place. For a disc image, choose where to extract the game."));
+        if (ImGui::Button(Shown(app,Tr(app,"Change extraction folder...")).c_str())) {
+            if (auto parent = PickPath(app,Pick::kDestination)) {
+                app.extractionParent = *parent;
+                app.spaceChecked = 0;
+            }
+        }
+    }
+    const auto parent = portable ? app.directory :
+        (app.extractionParent.empty() ? app.dataDirectory : app.extractionParent);
+    paragraph((parent / setup::kExtractedFolderName).u8string(), true);
+    const auto now = GetTickCount64();
+    if (!app.spaceChecked || now - app.spaceChecked > 3000) {
+        ULARGE_INTEGER available{};
+        app.freeBytes = GetDiskFreeSpaceExW(parent.c_str(), &available, nullptr, nullptr)
+            ? available.QuadPart : UINT64_MAX;
+        app.spaceChecked = now;
+    }
+    if (app.freeBytes != UINT64_MAX) {
+        const auto tenths = app.freeBytes * 10 / (1ull << 30);
+        paragraph(ui::FormatText(Tr(app,"Disc image requires about 8 GiB. {} GiB free."),
+            {std::to_string(tenths / 10) + "." + std::to_string(tenths % 10)}));
+    }
+    ImGui::EndDisabled();
     if (app.gameStatus == setup::GameStatus::kWrongVersion && !app.gameSha256.empty()) {
         ImGui::Spacing();
         paragraph(Tr(app, DifferentVersionText(app.gameIdentity)));
@@ -839,8 +867,6 @@ void DrawGameSetup(Launcher& app) {
     }
     ImGui::Spacing();
     ImGui::Spacing();
-    const bool busy =
-        step == GameSetupJob::Step::kChecking || step == GameSetupJob::Step::kExtracting;
     const float button = ImGui::GetFontSize() * 13.0f;
     ImGui::BeginDisabled(busy);
     if (app.arabic) AlignRight(button * 2.0f + ImGui::GetStyle().ItemSpacing.x);
@@ -871,7 +897,7 @@ void DrawGameSetup(Launcher& app) {
     } else if (step == GameSetupJob::Step::kExtracting) {
         const uint64_t done = job.done, total = job.total;
         const float fraction = total ? float(double(done) / double(total)) : 0.0f;
-        paragraph(ui::FormatText(Tr(app, "Extracting the disc image: {} of {} MB"),
+        paragraph(ui::FormatText(Tr(app, "Installing game files ({} of {} MiB)"),
                                  {std::to_string(done >> 20), std::to_string(total >> 20)}));
         ImGui::ProgressBar(fraction, ImVec2(width, 0.0f));
         if (ImGui::Button((Shown(app, Tr(app, "Cancel")) + "##cancel").c_str())) job.cancel = true;
@@ -892,9 +918,26 @@ void DrawGameSetup(Launcher& app) {
 // Picks up a finished setup job (on the frame's thread).
 void PollGameSetup(Launcher& app) {
     GameSetupJob& job = *app.job;
+    if (job.step == GameSetupJob::Step::kFailed && app.portableConversion) {
+        if (job.worker.joinable()) job.worker.join();
+        app.portableConversion = false;
+        app.portableSetup = false;
+        job.step = GameSetupJob::Step::kIdle;
+        ShowModal(app, Tr(app,job.message), job.detail);
+        return;
+    }
     if (job.step != GameSetupJob::Step::kDone) return;
     if (job.worker.joinable()) job.worker.join();
     job.step = GameSetupJob::Step::kIdle;
+    if (app.portableSetup && app.userData.mode != RuntimeUserDataMode::kPortable) {
+        app.userData = RuntimeDetectUserDataLayout(app.directory);
+        app.dataDirectory = app.userData.localData;
+        app.activeConfig = app.userData.configPath;
+        app.userDataNotice.clear();
+        app.offer = PcSettingsOfferFor(app.dataDirectory, app.directory, kLanguagePackUrl[0] != '\0');
+        Reload(app);
+    }
+    app.portableConversion = false;
     CheckGame(app);
     if (app.gameStatus == setup::GameStatus::kOk) {
         SetStatus(app, Tr(app, "Game files ready.") + " " + app.gameFolder.u8string());
@@ -958,7 +1001,7 @@ bool HasNvidiaRtxCard() {
     return rtx;
 }
 
-void DetectTexturePacks(Launcher& app) {
+uint64_t DetectTexturePacks(Launcher& app) {
     const ui::TexturePackFolder pack =
         ui::ScanTexturePackFolder(app.directory / L"texture_packs");
     ui::DetectTexturePack(app.model, pack, RuntimeDetectGpuIdentity().videoMemoryBytes,
@@ -980,6 +1023,7 @@ void DetectTexturePacks(Launcher& app) {
         ui::DetectLanguagePack(app.model, arabic,
                                "the language_packs\\arabic folder in the game folder");
     }
+    return pack.textures;
 }
 
 // ---- The optional Arabic language pack ----
@@ -1496,10 +1540,12 @@ void DrawModal(Launcher& app) {
 }
 
 // A folder beside the launcher in Explorer (created when it does not exist yet).
-void OpenFolder(const std::filesystem::path& folder) {
+bool OpenFolder(const std::filesystem::path& folder) {
     std::error_code error;
     std::filesystem::create_directories(folder, error);
-    ShellExecuteW(nullptr, L"open", folder.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+    if (error || !std::filesystem::is_directory(folder, error)) return false;
+    return reinterpret_cast<INT_PTR>(
+        ShellExecuteW(nullptr, L"open", folder.c_str(), nullptr, nullptr, SW_SHOWNORMAL)) > 32;
 }
 
 // Version from the package manifest (package.ps1), empty for other builds.
@@ -1588,6 +1634,26 @@ void ImportSaves(Launcher& app, const std::filesystem::path& source) {
 
 // One-time notices about the saves folder: the copy this start made, or
 // saves of an older version that were left in this folder.
+void DrawTexturePackBar(Launcher& app) {
+    const auto& schema = app.schema;
+    if (app.model.section >= schema.sections.size()) return;
+    const auto& current = schema.sections[app.model.section];
+    if (std::none_of(schema.settings.begin(), schema.settings.end(), [&](const auto& item) {
+            return item.key == "graphics.hd_textures" && item.section == current;
+        })) return;
+    const auto folder = app.directory / L"texture_packs";
+    if (ImGui::Button(Shown(app, Tr(app, "Open texture packs folder")).c_str())) {
+        if (!OpenFolder(folder)) SetStatus(app, "Cannot open " + folder.u8string());
+    }
+    ImGui::SameLine();
+    if (ImGui::Button((Shown(app, Tr(app, "Rescan"))+"##packs").c_str())) {
+        const auto files = DetectTexturePacks(app);
+        SetStatus(app, files ? std::to_string(files) + " DDS files found. Enable HD texture packs to use them."
+                            : "No matching DDS files. Use Estacado packs with 16-digit hexadecimal filenames.");
+    }
+    if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s",folder.u8string().c_str());
+}
+
 void DrawUserDataBar(Launcher& app) {
     const bool leftBehind = app.userData.gameFolderSavesLeftBehind;
     if (app.userDataNotice.empty() && !leftBehind) return;
@@ -1891,6 +1957,17 @@ void DrawFrame(Launcher& app) {
     UpdateDetections(app);
     PollGameSetup(app);
     PollLanguagePack(app);
+    if (app.portableConversion) {
+        app.music.Stop();
+        ImGui::SeparatorText("Creating portable installation");
+        const uint64_t done = app.job->done, total = app.job->total;
+        ImGui::TextWrapped("Copying and verifying the game and your files. Original files stay in place.");
+        ImGui::ProgressBar(total ? float(double(done) / double(total)) : 0.f, ImVec2(-1,0));
+        ImGui::Text("%llu of %llu MiB", (unsigned long long)(done >> 20), (unsigned long long)(total >> 20));
+        if (ImGui::Button("Cancel")) app.job->cancel = true;
+        ImGui::End();
+        return;
+    }
     app.music.Update(app.gameFolder,app.playMusic && app.gameStatus==setup::GameStatus::kOk &&
                      !std::getenv("DARKNESS_LAUNCHER_SCREENSHOT"),app.musicLevel);
     DrawHeader(app);
@@ -1905,6 +1982,7 @@ void DrawFrame(Launcher& app) {
     } else {
         DrawUserDataBar(app);
         DrawLanguagePackBar(app);
+        DrawTexturePackBar(app);
         const auto changes = ui::DrawPanel(app.model, ui::Surface::kLauncher);
         if (!changes.empty()) {
             SetStatus(app, {});

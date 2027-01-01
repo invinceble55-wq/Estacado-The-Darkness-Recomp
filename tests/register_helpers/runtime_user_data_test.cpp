@@ -4,6 +4,7 @@
 // Latin, Chinese and Cyrillic letters).
 #include "runtime_pc_settings.h"
 #include "runtime_user_data.h"
+#include "runtime_game_setup.h"
 
 #include <filesystem>
 #include <fstream>
@@ -254,6 +255,71 @@ int main() {
         const RuntimeLaunchOptions bothOptions = ParseRuntimeLaunchOptions(5, both, game, layout);
         Check(bothOptions.pcConfigPath == Normal(base / L"other Ж.toml"),
               "--pc-config names the settings file");
+    }
+    {
+        namespace setup = darkness::game_setup;
+        const auto install = base / L"Portable A";
+        const auto relocated = base / L"Moved Portable";
+        const auto old = base / L"Old game";
+        const auto layout = RuntimeUserDataLayoutFor(install,base/L"saved test",base/L"local test");
+        Write(install/L"runtime_data"/L"pipeline_seed"/L"seed","cache");
+        Write(old/L"default.xex","game");
+        Write(old/L"Content_Eng"/L"en.dat","language");
+        Write(old/L"Content"/L"World"/L"one","file");
+        Write(old/L"System"/L"two","file");
+        Write(old/L"unrelated.txt","ignore");
+        Write(layout.configPath,"original config");
+        Write(layout.root/L"content"/L"saves"/L"progress","chapter2");
+        Write(layout.root/L"screenshots"/L"one.png","photo");
+        Write(layout.root/L"custom-profile-3.toml","profile");
+        Write(layout.root/L"save_backups"/L"backup"/L"save","backup");
+        Write(layout.localData/L"language_packs"/L"arabic"/L"t","translation");
+        Write(install/L"game.partial"/L"old.dat","do not delete");
+        RuntimeInstallRequest req{layout,old};
+        req.portable = true;
+        std::string why;
+        Check(!RuntimeInstallGame(req,[](uint64_t d,uint64_t){return !d;},why) &&
+                  !fs::exists(install/L"game") && !fs::exists(install/L"portable.txt") &&
+                  Read(install/L"game.partial"/L"old.dat")=="do not delete","cancel is safe");
+        Write(install/L"TheDarkness.pc.toml","conflict");
+        Check(!RuntimeInstallGame(req,{},why) && !fs::exists(install/L"portable.txt") &&
+                  Read(install/L"TheDarkness.pc.toml")=="conflict","refuse overwriting local data");
+        fs::remove(install/L"TheDarkness.pc.toml");
+        Check(RuntimeInstallGame(req,{},why),"conversion succeeds");
+        const auto portable = RuntimeUserDataLayoutFor(install,savedGames,base/L"Local");
+        Check(portable.mode == RuntimeUserDataMode::kPortable &&
+              Read(portable.configPath)=="original config" && Read(layout.configPath)=="original config" &&
+              Read(portable.root/L"content"/L"saves"/L"progress")=="chapter2" &&
+              Read(layout.root/L"content"/L"saves"/L"progress")=="chapter2" &&
+              Read(portable.root/L"save_backups"/L"backup"/L"save")=="backup" &&
+              Read(portable.root/L"custom-profile-3.toml")=="profile" &&
+              Read(portable.root/L"screenshots"/L"one.png")=="photo" &&
+              Read(portable.root/L"pipeline_seed"/L"seed")=="cache" &&
+              Read(install/L"language_packs"/L"arabic"/L"t")=="translation","preserve originals and player data");
+        Check(Read(install/L"game"/L"Content_Eng"/L"en.dat")=="language" &&
+                  !fs::exists(install/L"game"/L"unrelated.txt"),"copy game payload only");
+        Check(Read(install/setup::kLocationFileName).find("game_folder = \"game\"")!=std::string::npos,
+              "self-contained relative path");
+        fs::copy(install,relocated,fs::copy_options::recursive);
+        Check(setup::ReadGameLocation(relocated)==relocated/L"game" &&
+                  setup::ConfiguredGameXex(relocated)==relocated/L"game"/L"default.xex",
+              "copied portable installation opens its own game from a different working directory");
+        Check(setup::WriteGameLocation(relocated,install/L"game",&why) &&
+                  setup::ReadGameLocation(relocated)==install/L"game" &&
+                  setup::ConfiguredGameXex(relocated)==relocated/L"game"/L"default.xex",
+              "legacy absolute pointer cannot override moved portable game");
+        Write(relocated/setup::kLocationFileName,"game_folder = \"../outside\"\n");
+        Check(!setup::ReadGameLocation(relocated),"reject escaping location");
+        auto standard = RuntimeUserDataLayoutFor(base/L"standard",savedGames,base/L"other");
+        Check(RuntimeInstallGame({standard,old},{},why) &&
+                  setup::ConfiguredGameXex(standard.localData,standard.gameFolder)==old/L"default.xex",
+              "custom external source stays in place");
+        req.portable=false;
+        req.image=true;
+        req.discBytes=UINT64_MAX;
+        req.extractionParent=base/L"drive2";
+        Check(!RuntimeInstallGame(req,{},why) && why.find("available")!=std::string::npos &&
+                  !fs::exists(req.extractionParent/L"game"),"space checked on selected disk before extraction");
     }
     fs::remove_all(base, error);
     if (!passed) return 1;

@@ -12,13 +12,13 @@
 
 // Keep native development saves separate from both Proton and the test pad.
 class LinuxSaveRoot {
-    std::filesystem::path path_;
+    std::filesystem::path path_, portable_root_;
     int lock_ = -1;
 public:
     enum class Kind { Scratch, Development, Probe, Player };
     explicit LinuxSaveRoot(bool persistent, bool profileProbe = false)
         : LinuxSaveRoot(!persistent ? Kind::Scratch : profileProbe ? Kind::Probe : Kind::Development) {}
-    explicit LinuxSaveRoot(Kind kind) {
+    explicit LinuxSaveRoot(Kind kind, const std::filesystem::path& install = {}) {
         namespace fs = std::filesystem;
         if (kind == Kind::Scratch) {
             std::string name = (fs::temp_directory_path() / "estacado-entry-XXXXXX").string();
@@ -26,13 +26,19 @@ public:
             path_ = name;
             return;
         }
-        const auto* data = std::getenv("XDG_DATA_HOME");
-        const auto* home = std::getenv("HOME");
-        if (data && fs::path(data).is_absolute()) path_ = data;
-        else if (home && fs::path(home).is_absolute()) path_ = fs::path(home) / ".local/share";
-        else throw std::runtime_error("Native saves need an absolute XDG_DATA_HOME or HOME");
-        path_ /= kind == Kind::Player ? "estacado-native" :
-                 kind == Kind::Probe ? "estacado-smoke" : "estacado-native-dev";
+        if (kind == Kind::Player && install.is_absolute() &&
+            fs::is_regular_file(fs::symlink_status(install / "portable.txt"))) {
+            portable_root_ = fs::canonical(install);
+            path_ = portable_root_ / "runtime_data";
+        } else {
+            const auto* data = std::getenv("XDG_DATA_HOME");
+            const auto* home = std::getenv("HOME");
+            if (data && fs::path(data).is_absolute()) path_ = data;
+            else if (home && fs::path(home).is_absolute()) path_ = fs::path(home) / ".local/share";
+            else throw std::runtime_error("Native saves need an absolute XDG_DATA_HOME or HOME");
+            path_ /= kind == Kind::Player ? "estacado-native" :
+                     kind == Kind::Probe ? "estacado-smoke" : "estacado-native-dev";
+        }
         fs::create_directories(path_.parent_path());
         if (mkdir(path_.c_str(), 0700) && errno != EEXIST)
             throw std::runtime_error("Cannot create native save directory");
@@ -48,6 +54,7 @@ public:
     LinuxSaveRoot(const LinuxSaveRoot&) = delete;
     LinuxSaveRoot& operator=(const LinuxSaveRoot&) = delete;
     const std::filesystem::path& path() const { return path_; }
+    const std::filesystem::path& portable_root() const { return portable_root_; }
     ~LinuxSaveRoot() {
         if (lock_ >= 0) close(lock_);
         else {

@@ -266,6 +266,25 @@ int main() {
                         "the title's turn reaches the title by each of its sends at " + at);
         }
     }
+    for (double fps : {30., 60., 120., 144., 165., 240., 400.}) {
+        for (float speed : {-1.2f, 0.7f, 1.2f}) {
+            const auto stream = HookStream(fps,0.10,6.0,speed,1.0f);
+            int sum = 0;
+            for (size_t i=0; i<stream.units.size(); ++i) {
+                sum += stream.units[i];
+                const auto expected = (stream.times[i]-1)*speed*kYawScale;
+                if (std::fabs(sum-expected)>1.001) {
+                    ok &= Check(false, "fine aim lost motion at " + std::to_string(fps));
+                    break;
+                }
+            }
+        }
+    }
+    Tracker fine;
+    CarryLook(fine,0.029f,-0.029f,1,1);
+    auto reversed=CarryLook(fine,-0.035f,0,1,1);
+    ok &= Check(reversed.yaw.units==-1 && fine.carryPitch==0 && !reversed.pitch.units,
+                "reversing and releasing drop previous fractional motion");
     if (ok) std::cout << "runtime_stick_look: ok\n";
     return ok ? 0 : 1;
 }

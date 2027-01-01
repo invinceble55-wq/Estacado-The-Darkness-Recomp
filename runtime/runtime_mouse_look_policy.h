@@ -50,6 +50,7 @@ struct State {
   double pendingPitchUnits = 0.0;
   int64_t lastCommandTick = 0;
   bool haveLastCommand = false;
+  double earlySeconds = 0.0;
 };
 
 struct Command {
@@ -69,12 +70,11 @@ inline void Accumulate(State& state, int32_t dx, int32_t dy, double sensitivity,
   }
   const double units = kUnitsPerCount * sensitivity;
   state.pendingYawUnits += double(dx) * units;
-  state.pendingPitchUnits += double(invertY ? dy : -dy) * units;
+  state.pendingPitchUnits += (invertY ? double(dy) : -double(dy)) * units;
 }
 
 inline void Reset(State& state) {
-  state.pendingYawUnits = 0.0;
-  state.pendingPitchUnits = 0.0;
+  state = {};
 }
 
 inline int32_t ClampTruncate(double units) {
@@ -105,9 +105,14 @@ inline Command Next(State& state, double sensX, double sensY, int64_t nowTick,
       std::fabs(sensX) < 1e-6 || std::fabs(sensY) < 1e-6) {
     return command;
   }
-  if (state.haveLastCommand &&
-      double(nowTick - state.lastCommandTick) < kMinCommandSeconds * double(tickFrequency)) {
-    return command;
+  // A nominal 240 Hz frame may arrive slightly early (even the timer's
+  // integer division rounds down). Permit up to 1/8 frame of jitter, then
+  // charge it against the next interval. No catch-up burst after a stall.
+  double early = 0.0;
+  if (state.haveLastCommand && nowTick >= state.lastCommandTick) {
+    const double elapsed = double(nowTick - state.lastCommandTick) / double(tickFrequency);
+    early = (std::max)(0.0, state.earlySeconds + kMinCommandSeconds - elapsed);
+    if (early > kMinCommandSeconds / 8.0) return command;
   }
   const int32_t yaw = ClampTruncate(state.pendingYawUnits);
   const int32_t pitch = ClampTruncate(state.pendingPitchUnits);
@@ -121,6 +126,7 @@ inline Command Next(State& state, double sensX, double sensY, int64_t nowTick,
   command.argY = ArgumentFor(pitch, -kLookScale * sensY);
   state.pendingYawUnits -= yaw;
   state.pendingPitchUnits -= pitch;
+  state.earlySeconds = early;
   state.lastCommandTick = nowTick;
   state.haveLastCommand = true;
   return command;

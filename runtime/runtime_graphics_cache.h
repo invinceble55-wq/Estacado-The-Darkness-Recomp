@@ -36,9 +36,8 @@ struct RuntimeGraphicsCacheIdentity {
     std::filesystem::path settingsSource;
 };
 
-// Returns the per-user writable cache location. The executable-directory
-// fallback remains inside runtime_data and never writes into extracted title
-// content.
+// Portable installations and the fallback use runtime_data/cache.
+// Standard installations use the per-user writable cache.
 std::filesystem::path RuntimeGraphicsCacheBase(
     const std::filesystem::path& executableDirectory);
 

@@ -116,7 +116,7 @@ void DrawNight(Launcher& app, ImVec2 origin, ImVec2 size) {
     d->PopClipRect();
 }
 
-void OpenFolder(const std::filesystem::path& folder);
+bool OpenFolder(const std::filesystem::path& folder);
 
 void SelectPage(Launcher& app,int page) {
     app.page=page;
@@ -262,6 +262,33 @@ void DrawLibrary(Launcher& app) {
         ImGui::BeginDisabled(!fs::exists(last));
         if (ImGui::Button("Load last working settings")) read(last);
         ImGui::EndDisabled();
+        ImGui::SeparatorText("Installation");
+        if (app.userData.mode == RuntimeUserDataMode::kPortable) {
+            ImGui::TextWrapped("Portable mode is active. Copy the whole Estacado folder when moving it.");
+        } else if (app.gameStatus == setup::GameStatus::kOk) {
+            if (ImGui::Button("Convert to portable mode...")) ImGui::OpenPopup("Make a portable copy?");
+            if (ImGui::BeginPopupModal("Make a portable copy?",nullptr,ImGuiWindowFlags_AlwaysAutoResize)) {
+                ImGui::PushTextWrapPos(ImGui::GetFontSize()*25.f);
+                ImGui::TextWrapped("Copy this game, saves, profiles, screenshots and settings into the launcher folder. Original files stay where they are. Existing files will not be overwritten.");
+                ImGui::TextDisabled("%s",app.directory.u8string().c_str());
+                const bool pending = app.loadedPreset>=0 || !ui::PendingKeys(app.model).empty();
+                const auto pack=app.packJob->step.load();
+                const bool installing = pack==GameSetupJob::Step::kChecking || pack==GameSetupJob::Step::kExtracting;
+                if (pending) ImGui::TextWrapped("Save or discard pending settings before converting.");
+                if (installing) ImGui::TextWrapped("Wait for the language pack to finish.");
+                ImGui::PopTextWrapPos();
+                ImGui::BeginDisabled(pending || installing);
+                if (ImGui::Button("Copy and switch")) {
+                    app.portableSetup = app.portableConversion = true;
+                    SetUpFromFolder(app, app.gameFolder);
+                    ImGui::CloseCurrentPopup();
+                }
+                ImGui::EndDisabled();
+                ImGui::SameLine();
+                if (ImGui::Button("Cancel")) ImGui::CloseCurrentPopup();
+                ImGui::EndPopup();
+            }
+        } else ImGui::TextWrapped("Select Portable during game setup to keep files together.");
         ImGui::SeparatorText("Save backups");
         if (ImGui::Button("Open saves folder")) OpenFolder(root);
         ImGui::TextWrapped("The game keeps five automatic backups from recent starts. Restoring also keeps your current saves.");

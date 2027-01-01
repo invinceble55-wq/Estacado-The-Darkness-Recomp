@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <filesystem>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -103,3 +104,19 @@ bool RuntimeFolderHasFiles(const std::filesystem::path& folder);
 const char* RuntimeUserDataModeName(RuntimeUserDataMode mode);
 // One log line: USER_DATA mode=... root=... config=...
 std::string RuntimeUserDataLine(const RuntimeUserDataLayout& layout);
+
+// Install a checked ISO, remember an existing folder or make a portable copy.
+// Only this installation's new files are staged. The source is never moved.
+// An empty extractionParent selects the current default. Portable installs
+// always keep their game under the program directory.
+struct RuntimeInstallRequest {
+    RuntimeUserDataLayout layout;
+    std::filesystem::path source;
+    std::filesystem::path extractionParent;
+    uint64_t discBytes = 0;
+    bool portable = false;
+    bool image = false;
+};
+using RuntimeInstallProgress = std::function<bool(uint64_t, uint64_t)>;
+bool RuntimeInstallGame(const RuntimeInstallRequest& request,
+                        const RuntimeInstallProgress& progress, std::string& error);

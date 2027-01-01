@@ -43,6 +43,29 @@ int main() {
     fs::rename(game / "System", game / "system");
     fs::rename(game / "default.xex", game / "DEFAULT.XEX");
     if (!GameFolder(game) || GameChild(game, "default.xex") != game / "DEFAULT.XEX") return 13;
+    // Keep the old installation alive to catch accidental absolute lookups.
+    const auto oldRoot = temp.path() / "first install";
+    const auto copy = temp.path() / "another drive";
+    fs::create_directories(oldRoot);
+    std::ofstream(oldRoot / "portable.txt");
+    fs::copy(game,oldRoot / "game",fs::copy_options::recursive);
+    {
+        LinuxSaveRoot local(LinuxSaveRoot::Kind::Player,oldRoot);
+        if (local.path()!=oldRoot / "runtime_data" || PreviousGame(local)!=oldRoot / "game") return 15;
+        RememberGame(local,oldRoot / "game");
+        if (ReadProfileFile(local.path() / "game-directory")!="game") return 16;
+        std::ofstream(local.path() / "test-save")<<"saved";
+    }
+    fs::copy(oldRoot, copy,fs::copy_options::recursive);
+    {
+        LinuxSaveRoot local(LinuxSaveRoot::Kind::Player,copy);
+        if (PreviousGame(local)!=copy / "game" || ReadProfileFile(local.path() / "test-save")!="saved")
+            return 17;
+        WriteProfileFile(local.path() / "game-directory","../first install/game");
+        if (PreviousGame(local)!=copy / "game") return 18;
+        RememberGame(local,game);
+        if (PreviousGame(local)!=game) return 19;
+    }
     std::ofstream(game / "Default.Xex") << "ambiguous";
     if (GameFolder(game)) return 14;
     std::ofstream(game / "default.xex") << "exact";

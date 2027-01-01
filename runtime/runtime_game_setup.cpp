@@ -589,7 +589,13 @@ std::optional<std::filesystem::path> ReadGameLocation(
     try {
         const toml::table table = toml::parse_file(file.u8string());
         if (const auto folder = table["game_folder"].value<std::string>(); folder && !folder->empty()) {
-            return std::filesystem::u8path(*folder);
+            auto path = std::filesystem::u8path(*folder);
+            if (path.is_absolute()) return path;
+            // Resolve paths against the file that owns them, never the launcher's CWD.
+            if (path.has_root_path()) return std::nullopt;
+            path = path.lexically_normal();
+            if (path.empty() || *path.begin() == "..") return std::nullopt;
+            return (executableDirectory / path).lexically_normal();
         }
     } catch (const std::exception&) {
     }
@@ -598,7 +604,11 @@ std::optional<std::filesystem::path> ReadGameLocation(
 
 bool WriteGameLocation(const std::filesystem::path& executableDirectory,
                        const std::filesystem::path& folder, std::string* error) {
-    const auto text = folder.u8string();
+    // Only paths within this installation can follow it to another drive.
+    const auto absolute = std::filesystem::absolute(folder).lexically_normal();
+    const auto relative = absolute.lexically_relative(
+        std::filesystem::absolute(executableDirectory).lexically_normal());
+    const auto text = (!relative.empty() && *relative.begin() != ".." ? relative : absolute).u8string();
     std::string escaped;
     for (const auto c : text) {
         if (c == '\\' || c == '"') escaped.push_back('\\');
@@ -607,15 +617,23 @@ bool WriteGameLocation(const std::filesystem::path& executableDirectory,
     const std::filesystem::path file = executableDirectory / kLocationFileName;
     std::error_code ignore;
     std::filesystem::create_directories(executableDirectory, ignore);
-    std::ofstream stream(file, std::ios::binary | std::ios::trunc);
-    stream << "# Where the game files are (written by the settings launcher's game setup).\n"
-           << "game_folder = \"" << escaped << "\"\n";
-    stream.close();
-    if (!stream) {
-        if (error) *error = "unable to write " + file.u8string();
-        return false;
+    // Publish the new selection only after the full record has reached disk.
+    const auto body = std::string("# Game files. Relative paths are based at this file.\n") +
+                      "game_folder = \"" + escaped + "\"\n";
+    const auto tmp = file.wstring() + L"." + std::to_wstring(GetCurrentProcessId()) + L".tmp";
+    HANDLE out = CreateFileW(tmp.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW,
+                             FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (out != INVALID_HANDLE_VALUE) {
+        DWORD written = 0;
+        const bool ok = WriteFile(out, body.data(), DWORD(body.size()), &written, nullptr) &&
+                        written == body.size() && FlushFileBuffers(out);
+        CloseHandle(out);
+        if (ok && MoveFileExW(tmp.c_str(), file.c_str(), MOVEFILE_REPLACE_EXISTING |
+                                                           MOVEFILE_WRITE_THROUGH)) return true;
+        DeleteFileW(tmp.c_str());
     }
-    return true;
+    if (error) *error = "unable to write " + file.u8string();
+    return false;
 }
 
 std::filesystem::path ConfiguredGameXex(const std::filesystem::path& executableDirectory) {
@@ -625,6 +643,13 @@ std::filesystem::path ConfiguredGameXex(const std::filesystem::path& executableD
 std::filesystem::path ConfiguredGameXex(const std::filesystem::path& dataFolder,
                                         const std::filesystem::path& executableDirectory) {
     std::error_code error;
+    // Old portable installs wrote an absolute path. If a copy and the original
+    // both exist, the portable copy must use its own extracted game.
+    if (!executableDirectory.empty() && dataFolder == executableDirectory &&
+        std::filesystem::is_regular_file(executableDirectory / L"portable.txt", error)) {
+        const auto local = executableDirectory / kExtractedFolderName / L"default.xex";
+        if (std::filesystem::is_regular_file(local, error)) return local;
+    }
     for (const std::filesystem::path& folder : {dataFolder, executableDirectory}) {
         if (folder.empty()) continue;
         if (const auto located = ReadGameLocation(folder)) {

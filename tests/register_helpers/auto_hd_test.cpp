@@ -105,6 +105,27 @@ int main() {
   }
   // Alpha-tested textures must not be turned opaque.
   base.data[0] = base.data[1] = 0;
+  // Alternating flecks get interpolation only. A coherent edge still
+  // uses the network. No mode may enhance an obvious tangent-space map.
+  {
+    std::vector<hd::Pixel> flecks(64*64);
+    for (unsigned y=0;y<64;++y) for (unsigned x=0;x<64;++x) {
+      int v=((x^y)&1)?168:88;
+      flecks[y*64+x]={v,v,v};
+    }
+    auto fine=hd::Double(flecks,64,64);
+    hd::Refine(flecks,64,64,57);
+    for (unsigned y=2;y<62;++y) for (unsigned x=2;x<62;++x) {
+      if (flecks[y*64+x].Y()!=(((x^y)&1)?168:88)) return 19;
+      if (fine[y*2*128+x*2].Y()!=(((x^y)&1)?138:118)) return 20;
+    }
+    if (hd::EdgeGain(0,400)!=0 || hd::EdgeGain(1020,765)<64) return 21;
+    DdsImage normals=base, rejected;
+    std::vector<hd::Pixel> blue(128*64,{128,128,255});
+    hd::Encode(blue,128,64,normals.data.data());
+    if (hd::Enhance(normals,2,rejected) || hd::Enhance(normals,4,rejected) ||
+        hd::Enhance(normals,4,rejected,true)) return 22;
+  }
   base.data[4] = 255;
   if (hd::Enhance(base,2,hd2) || hd::Enhance(base,4,hd2,true)) return 7;
   std::cout << "Auto HD checks passed\n";

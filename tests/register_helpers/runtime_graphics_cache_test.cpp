@@ -27,6 +27,13 @@ int main() {
   std::error_code error;
   std::filesystem::remove_all(root, error);
   std::filesystem::create_directories(root, error);
+  const auto originalCache = RuntimeGraphicsCacheBase(root);
+  std::ofstream(root / "portable.txt").close();
+  passed &= Check(RuntimeGraphicsCacheBase(root) == root / "runtime_data" / "cache",
+                  "a portable copy must keep its cache beside player data");
+  std::filesystem::remove(root / "portable.txt");
+  passed &= Check(RuntimeGraphicsCacheBase(root) == originalCache,
+                  "standard cache location should be unchanged");
   const std::filesystem::path settings = root / "settings.toml";
   {
     std::ofstream stream(settings, std::ios::binary);

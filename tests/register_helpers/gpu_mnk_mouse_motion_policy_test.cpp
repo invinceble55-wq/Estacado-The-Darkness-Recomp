@@ -1,6 +1,7 @@
 #include <rex/input/mnk/mouse_motion_policy.h>
 
 #include <iostream>
+#include <rex/ui/relative_mouse_counts.h>
 
 int main() {
   using rex::input::mnk::mouse_motion_policy::AccelerateEventDelta;
@@ -65,5 +66,12 @@ int main() {
         "invalid mouse smoothing escaped or retained history");
 
   if (passed) std::cout << "Keyboard/mouse motion policy passed\n";
+  rex::ui::RelativeMouseCounts axis;
+  int total = 0;
+  for (int i=0;i<1024;++i) total += axis.Take(0.125);
+  check(total==128 && axis.remainder==0,"sub-pixel aiming lost counts");
+  for (int i=0;i<512;++i) total += axis.Take(-0.25);
+  check(!total && !axis.Take(0.25) && !axis.Take(-0.25),"opposite motion must cancel");
+  check(!axis.Take(NAN) && axis.Take(2.0)==2, "invalid sample must not poison motion");
   return passed ? 0 : 1;
 }

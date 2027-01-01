@@ -23,10 +23,11 @@
 namespace {
 using namespace native_player;
 constexpr const char* help =
-    "Estacado 0.16.0  |  Linux x86-64, Vulkan\n"
+    "Estacado 0.16.1  |  Linux x86-64, Vulkan\n"
     "Usage: ./estacado [--safe-mode | --steam-deck] [--select | extracted game directory]\n"
     "       ./estacado --check <extracted game directory>\n"
     "The first launch asks for the folder containing default.xex.\n"
+    "For portable use, put portable.txt and the extracted game/ beside estacado.\n"
     "Use --select to change it. --safe-mode starts at 720p in a window.\n"
     "Use --steam-deck for a 1280x800 borderless window with a 40 FPS cap.\n"
     "Use --check to validate your extracted game without starting it.\n";
@@ -90,7 +91,7 @@ int Run(int argc, char** argv, bool& blocked, bool& interactive) {
         const std::string_view arg = argv[i];
         if (!positional && arg == "--") positional = true;
         else if (!positional && arg == "--help") { std::fputs(help,stdout); return 0; }
-        else if (!positional && arg == "--version") { std::puts("Estacado 0.16.0 native Linux"); return 0; }
+        else if (!positional && arg == "--version") { std::puts("Estacado 0.16.1 native Linux"); return 0; }
         else if (!positional && arg == "--select") choose = true;
         else if (!positional && arg == "--safe-mode") safe = true;
         else if (!positional && arg == "--steam-deck") deck = true;
@@ -129,7 +130,7 @@ int Run(int argc, char** argv, bool& blocked, bool& interactive) {
             setenv("ESTACADO_FPS", "40", 1))
             throw std::runtime_error("Could not apply the Steam Deck preset.");
     }
-    LinuxSaveRoot profile(LinuxSaveRoot::Kind::Player);
+    LinuxSaveRoot profile(LinuxSaveRoot::Kind::Player, fs::canonical("/proc/self/exe").parent_path());
     if (folder.empty() && !choose) folder = PreviousGame(profile);
     if (folder.empty()) {
         folder = ChooseGame();

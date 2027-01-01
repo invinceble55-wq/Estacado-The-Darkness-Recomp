@@ -25,6 +25,12 @@ set_tests_properties(linux-runtime PROPERTIES ENVIRONMENT_MODIFICATION
     "LD_LIBRARY_PATH=path_list_prepend:${REX_BIN}")
 option(TEST_PRESENTATION "Exercise the embedded Vulkan presenter on an active display" OFF)
 if(TEST_PRESENTATION)
+    add_executable(vulkan-direct-load "${ROOT}/tests/register_helpers/gpu_vulkan_direct_load_test.cpp")
+    target_include_directories(vulkan-direct-load PRIVATE "${REX_DIR}/thirdparty/volk"
+        "${REX_DIR}/thirdparty/vulkan-headers/include" "${REX_DIR}/src")
+    target_link_libraries(vulkan-direct-load PRIVATE ${CMAKE_DL_LIBS})
+    add_test(NAME linux-vulkan-direct-load COMMAND vulkan-direct-load)
+    set_tests_properties(linux-vulkan-direct-load PROPERTIES SKIP_RETURN_CODE 77)
     add_test(NAME linux-presentation COMMAND estacado-probe "${REX_BIN}" --presentation)
     foreach(policy IN ITEMS yield sleep)
         add_test(NAME linux-stop-${policy} COMMAND "${CMAKE_COMMAND}"
