@@ -335,6 +335,13 @@ frame_rate = "60"
     };
     passed &= Check(has_line("GRAPHICS_BACKEND=D3D12"),
                     "capabilities must name the implemented graphics backend");
+    passed &= Check(has_line("GRAPHICS_BACKEND_OPTIONS=auto,d3d12,vulkan") &&
+                    has_line("NATIVE_PC_SETTINGS=title,pause") &&
+                    has_line("PHOTO_MODE=pause,configurable_key,dual_stick_click") &&
+                    has_line("AUTO_HD_D3D12=off,2x,4x,detail") &&
+                    has_line("STATUS_TEMPORAL_AA=d3d12_optional") &&
+                    has_line("STATUS_TEMPORAL_UPSCALING=d3d12_optional"),
+                    "feature reporting must match available player options");
     passed &= Check(has_line("PC_CONFIG_APPLICATION=startup_only"),
                     "capabilities must state that packaged PC settings are "
                     "applied only during startup");

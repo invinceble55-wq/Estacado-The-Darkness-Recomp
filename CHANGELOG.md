@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.16.0 (pre-release)
+
+- Added native PC Settings pages to the title and pause menus. The full
+  Windows panel remains available separately.
+- Added Photo Mode to Pause and a dual stick click shortcut. Camera movement
+  now updates scene visibility and shows the complete player model when
+  detached. The paused world stays frozen during framing and capture.
+- Added native Linux settings for the Vulkan player, including session
+  overrides and a saved profile. Vulkan Photo Mode supports movement, zoom
+  and clean screenshots.
+- Improved lighting continuity on grazing surfaces in Full path tracing,
+  with depth-checked reuse of static light and a smaller light buffer at 4K.
+- Added optional 4x Detail for eligible Auto HD textures on DirectX 12.
+  The texture worker adjusts local contrast once before upscaling and
+  keeps the original distant mip levels. Existing modes keep their
+  previous behavior.
+
 ## 0.15.2 (pre-release)
 
 - Fixed a repeating flash on distant surfaces such as the road in Chinatown

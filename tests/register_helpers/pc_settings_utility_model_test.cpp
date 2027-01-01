@@ -1,5 +1,8 @@
 #include "pc_settings_utility_model.h"
 #include "pc_settings_schema.h"
+#include "runtime_native_choices.h"
+#include <algorithm>
+#include <cmath>
 #include "runtime_camera_policy.h"
 #include "runtime_player_options.h"
 
@@ -131,7 +134,8 @@ int main() {
                         L"C:\\Game\\TheDarkness.exe --edit-config --set-config audio.master_volume=0.5 --overwrite-config",
                     "current-settings edit must not reload a packaged preset");
     passed &= Check(kPcEditableSettingsSchemaVersion == 1 &&
-                        schema.size() == 71 && FindPcEditableSetting("graphics.renderer") && FindPcEditableSetting("graphics.ray_tracing") &&
+                        schema.size() == 73 && FindPcEditableSetting("input.photo_key") &&
+                        FindPcEditableSetting("input.photo_sticks") && FindPcEditableSetting("graphics.renderer") && FindPcEditableSetting("graphics.ray_tracing") &&
                         FindPcEditableSetting("audio.surround") &&
                         FindPcEditableSetting("graphics.msaa_mode") &&
                         FindPcEditableSetting("graphics.glow_reconstruction") &&
@@ -150,6 +154,40 @@ int main() {
                         !FindPcEditableSetting("graphics.unknown"),
                     "shared editable settings schema lost required Phase-1 fields");
     const auto* volume = FindPcEditableSetting("audio.master_volume");
+    for (const auto& option : pc_options::kOptions) {
+        const auto* spec = FindPcEditableSetting(option.key);
+        if (!spec) {
+            std::cerr << "Unknown native option " << option.key << '\n';
+            passed = false;
+            continue;
+        }
+        for (const auto& choice : option.choices) {
+            if (choice.value.empty()) continue;
+            bool valid = false;
+            switch(spec->editor) {
+            case PcSettingEditorKind::Resolution:
+                valid = choice.value == "720p" || choice.value == "1080p" ||
+                        choice.value == "1440p" || choice.value == "4k" || choice.value == "native";
+                break;
+            case PcSettingEditorKind::Boolean:
+                valid = choice.value == "true" || choice.value == "false";
+                break;
+            case PcSettingEditorKind::Number:
+            case PcSettingEditorKind::Integer: {
+                const double v = std::stod(std::string(choice.value));
+                valid = std::isfinite(v) && v >= spec->minimum && v <= spec->maximum;
+                break;
+            }
+            default:
+                valid = std::any_of(spec->choices.begin(),spec->choices.end(),
+                    [&](const auto& entry){return entry.value==choice.value;});
+            }
+            if (!valid) {
+                std::cerr << "Invalid native choice " << option.key << '=' << choice.value << '\n';
+                passed = false;
+            }
+        }
+    }
     const auto* fov = FindPcEditableSetting("camera.field_of_view");
     passed &= Check(fov && fov->defaultNumber == kOriginalGameplayFovDegrees &&
                         ParsePcDisplayedNumber(*fov, L"105") == 105.0 &&

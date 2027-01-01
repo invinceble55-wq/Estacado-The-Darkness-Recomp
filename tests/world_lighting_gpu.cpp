@@ -19,6 +19,7 @@
 #include "ray_world_cs.h"
 #include "ray_world_dxr_cs.h"
 #include "world_dxr.h"
+#include "../external/ReXGlue/include/rex/graphics/d3d12/world_lighting_history.h"
 using rex::graphics::d3d12::WorldDxr;
 using rex::graphics::d3d12::WorldLightingParams;
 using rex::graphics::d3d12::kWorldLightingWords;
@@ -120,20 +121,20 @@ struct Fixture {
         Check(cmd->Close());
         if (dxr) Require(WorldDxr::Supported(device.Get(),cmd.Get()),"Device requires DXR 1.1");
         Check(device->CreateFence(0,D3D12_FENCE_FLAG_NONE,IID_PPV_ARGS(&fence)));
-        D3D12_DESCRIPTOR_HEAP_DESC hd{D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV,7,
+        D3D12_DESCRIPTOR_HEAP_DESC hd{D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV,8,
             D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE};
         Check(device->CreateDescriptorHeap(&hd,IID_PPV_ARGS(&heap)));
         pitch=device->GetDescriptorHandleIncrementSize(hd.Type);
-        D3D12_ROOT_PARAMETER param[8]{};
+        D3D12_ROOT_PARAMETER param[9]{};
         param[0].ParameterType=D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS;
         param[0].Constants={0,0,kWorldLightingWords};
-        D3D12_DESCRIPTOR_RANGE ranges[7]{};
-        for (UINT i=0;i<(dxr?7u:6u);++i) {
+        D3D12_DESCRIPTOR_RANGE ranges[8]{};
+        for (UINT i=0;i<(dxr?8u:7u);++i) {
             ranges[i]={i==5 ? D3D12_DESCRIPTOR_RANGE_TYPE_UAV : D3D12_DESCRIPTOR_RANGE_TYPE_SRV,
-                       1,i==5 ? 0 : i==6 ? 5 : i,0,0};
+                       1,i==5 ? 0u : i==7 ? 5u : i,0,0};
             param[i+1].DescriptorTable={1,&ranges[i]};
         }
-        D3D12_ROOT_SIGNATURE_DESC rs{dxr?8u:7u,param};
+        D3D12_ROOT_SIGNATURE_DESC rs{dxr?9u:8u,param};
         ComPtr<ID3DBlob> blob,error;
         Check(D3D12SerializeRootSignature(&rs,D3D_ROOT_SIGNATURE_VERSION_1,&blob,&error));
         Check(device->CreateRootSignature(0,blob->GetBufferPointer(),blob->GetBufferSize(),IID_PPV_ARGS(&root)));
@@ -284,10 +285,30 @@ struct Fixture {
     }
 
     Color Run(const Words& scene,float z=20,bool spec=false,int moving=0,unsigned paths=6,
-              unsigned stride=2,bool projection=false,Plane plane=Plane::Front,float jitter=0) {
+              unsigned stride=2,bool projection=false,Plane plane=Plane::Front,float jitter=0,
+              float previousZ=0, float previousRed=0) {
         Check(allocator->Reset());
         Check(cmd->Reset(allocator.Get(),pipeline.Get()));
         auto tree=Upload(scene);
+        ComPtr<ID3D12Resource> previousTexture,previousUpload;
+        if (previousZ) {
+            Words old(8*64);
+            for (int i=0; i<8*64; i+=4) {
+                old[i]=Bits(previousRed);
+                old[i+3]=Bits(previousZ);
+            }
+            previousUpload=Upload(old);
+            previousTexture=Resource(8,8,DXGI_FORMAT_R32G32B32A32_FLOAT,D3D12_HEAP_TYPE_DEFAULT,
+                                     D3D12_RESOURCE_STATE_COPY_DEST);
+            D3D12_TEXTURE_COPY_LOCATION source{},dest{};
+            source.pResource=previousUpload.Get();
+            source.Type=D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT;
+            source.PlacedFootprint={0,{DXGI_FORMAT_R32G32B32A32_FLOAT,8,8,1,256}};
+            dest.pResource=previousTexture.Get();
+            cmd->CopyTextureRegion(&dest,0,0,0,&source,nullptr);
+            Barrier(previousTexture.Get(),D3D12_RESOURCE_STATE_COPY_DEST,
+                    D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+        }
         ComPtr<ID3D12Resource> skin;
         Words mesh;
         if (moving) {
@@ -336,6 +357,13 @@ struct Fixture {
             device->CreateShaderResourceView(r,&d,cpu);
         }
         device->CreateUnorderedAccessView(light.Get(),nullptr,nullptr,cpu);
+        cpu.ptr+=pitch;
+        D3D12_SHADER_RESOURCE_VIEW_DESC history{};
+        history.Shader4ComponentMapping=D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
+        history.ViewDimension=D3D12_SRV_DIMENSION_TEXTURE2D;
+        history.Texture2D.MipLevels=1;
+        history.Format=DXGI_FORMAT_R32G32B32A32_FLOAT;
+        device->CreateShaderResourceView(previousTexture.Get(),&history,cpu);
         WorldDxr acceleration;
         std::array<ComPtr<ID3D12Resource>,2> uploads;
         unsigned used=0;
@@ -363,6 +391,10 @@ struct Fixture {
         cmd->SetComputeRootSignature(root.Get());
         WorldLightingParams p{16,16,4,4};
         p.reflections=spec; p.paths=p.world_paths=paths;
+        if (previousZ) {
+            p.old_x[0]=p.old_y[1]=1;
+            p.reuse=.7f;
+        }
         p.light_step=stride;
         if (projection) {
             p.eye[3]=nearPlane/(1.f-ratio);
@@ -380,7 +412,7 @@ struct Fixture {
         p.axisX[3]=std::bit_cast<float>(moving==2?78u:moving?77u:0u);
         cmd->SetComputeRoot32BitConstants(0,kWorldLightingWords,&p,0);
         auto gpu=heap->GetGPUDescriptorHandleForHeapStart();
-        for (UINT i=0;i<(dxr?7u:6u);++i,gpu.ptr+=pitch) cmd->SetComputeRootDescriptorTable(i+1,gpu);
+        for (UINT i=0;i<(dxr?8u:7u);++i,gpu.ptr+=pitch) cmd->SetComputeRootDescriptorTable(i+1,gpu);
         cmd->Dispatch(1,1,1);
         Barrier(light.Get(),D3D12_RESOURCE_STATE_UNORDERED_ACCESS,D3D12_RESOURCE_STATE_COPY_SOURCE);
         dst.pResource=light.Get();
@@ -433,10 +465,36 @@ int main(int argc,char** argv) try {
         }
     }
 
+    {
+        rex::graphics::d3d12::WorldLightHistory h;
+        WorldLightingParams p{3840,2160,1.07f,1.90f};
+        p.axisX[0]=p.axisY[1]=p.axisZ[2]=1;
+        p.light_step=6;
+        h.Record(p,19,3);
+        p.eye[1]=.2f;
+        h.Project(p,20,3);
+        Require(p.reuse>.7f && p.old_y[3]==.2f,"Light history projection");
+        h.Project(p,21,3);
+        Require(p.reuse==0.f,"Reused light across skipped frame");
+        h.Project(p,20,4);
+        Require(p.reuse==0.f,"Reused light across map");
+        p.photo=1; h.Project(p,20,3);
+        Require(p.reuse==0.f,"Reused light across photo transition");
+        p.photo=0; p.light_step=5; h.Project(p,20,3);
+        Require(p.reuse==0.f,"Reused light at a different scale");
+        p.light_step=6; p.eye[0]=120; h.Project(p,20,3);
+        Require(p.reuse==0.f,"Reused light across camera cut");
+    }
     Fixture gpu(warp,dxr,adapter);
     auto front=Scene(false);
     auto direct=gpu.Run(front);
     Require(direct[0]>.01f && direct[1]==0 && direct[2]==0 && direct[3]<0,"Direct lighting");
+    auto accumulate=[&](float previousZ) {
+        return gpu.Run(front,20,false,0,6,2,false,Plane::Front,0,previousZ,direct[0]*.8f);
+    };
+    auto stable=accumulate(-20);
+    Require(stable[0]<direct[0] && stable[0]>direct[0]*.80f,"No stable light accumulation");
+    Require(accumulate(-17)==direct && accumulate(20)==direct,"Wrong surface reused");
     auto two=Scene(true);
     auto bounced=gpu.Run(two);
     Require(bounced[0]>direct[0] && bounced[2]==0,"Indirect light from offscreen geometry");

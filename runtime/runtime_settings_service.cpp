@@ -1,4 +1,7 @@
 #include "runtime_settings_service.h"
+#include "runtime_native_menu.h"
+#include "runtime_native_choices.h"
+#include <cmath>
 
 #include "pc_settings_arabic.h"
 #include "pc_settings_ui.h"
@@ -112,6 +115,9 @@ bool Wait(std::chrono::milliseconds duration) {
     return !g_wake.wait_for(lock, duration, [] { return g_stop; });
 }
 
+} // namespace
+#include "runtime_native_menu.inl"
+namespace {
 void Run(RuntimeSettingsServiceConfig config) {
     ui::Schema schema = BuildPcSettingsUiSchema(false, config.offer);
     const ui::Values defaults = ReadValues(schema, config.examplePath);
@@ -147,6 +153,7 @@ void Run(RuntimeSettingsServiceConfig config) {
                          language->code.c_str());
         }
     }
+    nativeSettings.Load(schema,defaults,saved,config.persistence);
     const std::string schemaText = ui::SerializeSchema(schema);
 
     bool configured = false;
@@ -174,7 +181,10 @@ void Run(RuntimeSettingsServiceConfig config) {
 
     ui::Values pending;
     Clock::time_point lastChange{};
-    while (Wait(kPollInterval)) {
+    // Shutdown joins this worker before tearing down graphics. Drain the
+    // last selection even if the player quits within a poll interval.
+    for (bool running = true; running;) {
+        running = Wait(kPollInterval);
         std::string text;
         if (RuntimeGraphicsSettingsPoll(text) && !text.empty()) {
             if (auto changes = ui::ParseValues(text)) {
@@ -185,12 +195,24 @@ void Run(RuntimeSettingsServiceConfig config) {
                 lastChange = Clock::now();
             }
         }
+        const auto native = nativeSettings.Take();
+        for (const auto& [key,value] : native) {
+            const auto* setting = schema.Find(key);
+            if (!setting) continue;
+            if (setting->live) {
+                ApplyHostLive(key,value);
+                RuntimeGraphicsNativeLive(key,value);
+            }
+            pending[key]=value;
+            // The native menu submits complete choices, never slider drags.
+            lastChange=Clock::now()-kSaveQuiet;
+        }
         if (pending.empty()) continue;
         if (!config.persistence) {
             pending.clear();  // live settings are applied; nothing is saved
             continue;
         }
-        if (Clock::now() - lastChange < kSaveQuiet) continue;
+        if (running && Clock::now() - lastChange < kSaveQuiet) continue;
 
         RuntimeSingleInstance lock(RuntimeConfigLockName(config.configPath));
         if (!lock.acquired()) continue;  // the launcher is saving; retry
@@ -206,12 +228,14 @@ void Run(RuntimeSettingsServiceConfig config) {
                 overrides, true);
             lock.Release();
             saved = ReadValues(schema, config.configPath);
+            nativeSettings.Load(schema,defaults,saved,true);
             RuntimeGraphicsSettingsSaved(ui::SerializeValues(saved),
                                          "Saved. Settings marked \"next start\" apply the next "
                                          "time the game starts.");
             std::fprintf(stderr, "RUNTIME_SETTINGS_SAVED keys=%s\n", keys.c_str());
         } catch (const std::exception& exception) {
             lock.Release();
+            nativeSettings.Load(schema,defaults,saved,true,&pending);
             RuntimeGraphicsSettingsSaved(ui::SerializeValues(saved),
                                          std::string("Not saved: ") + exception.what());
             std::fprintf(stderr, "RUNTIME_SETTINGS_SAVE_FAILED keys=%s error=%s\n", keys.c_str(),

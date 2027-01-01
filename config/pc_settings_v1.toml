@@ -86,6 +86,7 @@ motion_blur = false
 motion_blur_off_shader_pack = ""
 subtitle_size = "original"
 subtitle_background = "off"
+# "detail" adds local contrast to close and mid-range colour textures.
 auto_hd = "off"
 hd_textures = false
 temporal_aa = "off"
@@ -229,6 +230,8 @@ mouse_look = "native"
 # Opens the in-game settings overlay (F1, F2, F4-F8 or F11; Esc also
 # closes it). Changing it requires a restart.
 overlay_key = "F1"
+photo_key = "F6"
+photo_sticks = true
 # These are standard Xbox profile preferences consumed by The Darkness through
 # its native controller setup. They do not add host-side analog shaping.
 controller_sensitivity = "medium" # medium, low, high

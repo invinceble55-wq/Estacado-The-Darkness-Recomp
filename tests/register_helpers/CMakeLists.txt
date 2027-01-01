@@ -393,6 +393,11 @@ target_compile_definitions(runtime_overlay_chord_test PRIVATE
     DARKNESS_SOURCE_ROOT="${CMAKE_CURRENT_LIST_DIR}/../..")
 add_test(NAME runtime_overlay_chord COMMAND runtime_overlay_chord_test)
 
+add_executable(runtime_native_menu_test runtime_native_menu_test.cpp)
+target_include_directories(runtime_native_menu_test PRIVATE
+    "${CMAKE_CURRENT_LIST_DIR}/../../runtime")
+add_test(NAME runtime_native_menu COMMAND runtime_native_menu_test)
+
 add_executable(runtime_button_prompts_test runtime_button_prompts_test.cpp
     "${CMAKE_CURRENT_LIST_DIR}/../../runtime/runtime_button_prompts.cpp")
 target_include_directories(runtime_button_prompts_test PRIVATE

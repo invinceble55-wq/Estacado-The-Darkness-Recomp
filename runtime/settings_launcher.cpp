@@ -27,6 +27,7 @@
 #include "imgui_impl_win32.h"
 
 #include "pc_settings_schema.h"
+#include "../external/ReXGlue/include/rex/ui/photo_shortcut.h"
 #include "pc_settings_arabic.h"
 #include "pc_settings_ui.h"
 #include "product_name.h"
@@ -1912,7 +1913,12 @@ void DrawFrame(Launcher& app) {
     }
     ImGui::EndChild();
     if(app.page==0) {
-        ImGui::TextDisabled("%s",app.status.empty()?"F6   Photo Mode      /      F3   Performance monitor":app.status.c_str());
+        const std::string photoKey = ui::ValueOf(app.model, "input.photo_key");
+        const std::string overlayKey = ui::ValueOf(app.model, "input.overlay_key");
+        const auto shortcut = rex::ui::photo::Shortcut(photoKey, overlayKey);
+        const std::string hint = (shortcut.empty() ? std::string("Pause") : std::string(shortcut)) +
+            "   Photo Mode      /      F3   Performance monitor";
+        ImGui::TextDisabled("%s",app.status.empty() ? hint.c_str() : app.status.c_str());
         ImGui::SameLine(ImGui::GetContentRegionMax().x-9.f*ImGui::GetFontSize());
         if(ImGui::Button("Safe mode") && app.gameStatus==setup::GameStatus::kOk && Launch(app,true))
             PostQuitMessage(0);

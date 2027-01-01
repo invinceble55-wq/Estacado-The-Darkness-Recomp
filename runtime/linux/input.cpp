@@ -1,4 +1,6 @@
 #include "input.h"
+#include "engines.h"
+#include "runtime_overlay_chord.h"
 #include "mouse_aim.h"
 #include "runtime_memory_access.h"
 #include "ppc_recomp_shared.h"
@@ -21,6 +23,7 @@ SDL_Gamepad* pad{};
 uint32_t preferred{}, packet{};
 uint64_t nextScan{}, nextUpdate{};
 Pad last{};
+RuntimePhotoChordFilter photoChord;
 bool ready{}, initial{};
 LinuxInput::Keyboard keyboard{};
 
@@ -255,6 +258,7 @@ LinuxInput::LinuxInput(uint32_t preferredJoystick, Keyboard mode, bool relativeM
     initial = true;
     last = {};
     nextUpdate = nextScan = packet = 0;
+    photoChord = {};
     ready = true;
 }
 LinuxInput::~LinuxInput() {
@@ -301,6 +305,14 @@ PPC_FUNC(__imp__XamInputGetState) {
         state.rx = SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_RIGHTX);
         state.ry = Up(SDL_GAMEPAD_AXIS_RIGHTY);
     }
+    // Keyboard is already delivered by SDL to the photo UI. Only publish
+    // a real pad here, otherwise WASD would move the camera twice.
+    const uint64_t sticks=uint64_t(uint16_t(state.lx)) | (uint64_t(uint16_t(state.ly))<<16)
+        | (uint64_t(uint16_t(state.rx))<<32) | (uint64_t(uint16_t(state.ry))<<48);
+    const auto overlay=LinuxPhotoInput(pad ? state.buttons : 0,pad ? sticks : 0);
+    if (pad && (overlay&2)) state.buttons=photoChord.Filter(state.buttons,SDL_GetTicks());
+    else photoChord={};
+    if (overlay&1) state={};
     if (initial || !(last == state)) {
         ++packet;
         last = state;

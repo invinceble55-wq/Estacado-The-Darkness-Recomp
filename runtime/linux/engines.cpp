@@ -1,4 +1,5 @@
 #include "engines.h"
+#include "runtime_photo_bridge.h"
 #include "display_config.h"
 #include "library.h"
 #include "runtime_guest_bulk_write.h"
@@ -29,7 +30,7 @@ struct Pages {
     ~Pages() { GetGuestMemoryAccounting().ReleasePhysicalPages(first); }
 };
 
-std::filesystem::path engineDirectory;
+std::filesystem::path engineDirectory, photoDirectory;
 struct Hardware {
     const std::filesystem::path bin{engineDirectory};
     Library plugin{bin / "librexgpu-xenos.so"};
@@ -42,12 +43,23 @@ struct Hardware {
     Action boundary = plugin.get<Action>("rex_gpu_embedded_frame_boundary");
     Action swap = plugin.get<Action>("rex_gpu_embedded_guest_swap");
     uint32_t (*closed)(void*) = plugin.get<uint32_t(*)(void*)>("rex_gpu_embedded_close_requested");
+    using Menu = void(*)(void*,uint32_t);
+    using View = uint32_t(*)(void*, float*, float*);
+    using Query = uint32_t(*)(void*);
+    using Input = uint32_t(*)(void*,uint32_t,uint64_t);
+    Menu menu = plugin.get<Menu>("rex_gpu_embedded_set_menu_state");
+    Action photo = plugin.get<Action>("rex_gpu_embedded_request_menu_photo");
+    View view = plugin.get<View>("rex_gpu_embedded_photo_lens");
+    Query photoActive = plugin.get<Query>("rex_gpu_embedded_photo_active");
+    Input input = plugin.get<Input>("rex_gpu_embedded_photo_input");
     std::atomic<unsigned> frames{};
     explicit Hardware(uint8_t* base) {
         if (plugin.get<uint32_t(*)()>("rex_gpu_abi_version")() != kGpuPluginAbiVersion)
             throw std::runtime_error("Incompatible plugin");
         const auto configPath = bin / "pc.toml";
-        const auto& config = linux_display::StartupConfig();
+        auto config = linux_display::StartupConfig();
+        if (auto sticks=std::getenv("ESTACADO_PHOTO_STICKS"); sticks && std::string_view(sticks)=="0")
+            config += "input_photo_sticks = false\n";
         EmbeddedGpuCreateInfo info{};
         info.struct_size = sizeof(info);
         info.virtual_membase = base;
@@ -60,6 +72,7 @@ struct Hardware {
         info.asset_root_utf8 = bin.c_str();
         info.title_id = 0x545407ee;
         info.config_path_utf8 = configPath.c_str();
+        info.screenshot_root_utf8 = photoDirectory.empty()?nullptr:photoDirectory.c_str();
         info.config_present = 1;
         info.config_contents_utf8 = config.c_str();
         info.config_contents_size = config.size();
@@ -89,6 +102,26 @@ struct Hardware {
 std::optional<Hardware> active;
 LinuxSwapHook onSwap{};
 std::atomic<uint32_t> identifier{}, clockGating{}, front{}, back{};
+}
+
+void LinuxSetPhotoDirectory(const std::filesystem::path& path) {
+    if (active || !path.is_absolute()) throw std::invalid_argument("Invalid screenshot directory");
+    photoDirectory=path;
+}
+void LinuxSetMenuState(uint32_t menu) {
+    if (active) active->menu(active->gpu.get(),menu);
+}
+void RuntimeRequestMenuPhoto() noexcept {
+    if (active) active->photo(active->gpu.get());
+}
+bool RuntimePhotoActive() noexcept {
+    return active && active->photoActive(active->gpu.get());
+}
+bool RuntimePhotoView(float (&offset)[6], float& zoom) noexcept {
+    return active && active->view(active->gpu.get(), offset, &zoom);
+}
+uint32_t LinuxPhotoInput(uint16_t buttons,uint64_t sticks) {
+    return active ? active->input(active->gpu.get(),buttons,sticks) : 0u;
 }
 
 void LinuxSetEngineDirectory(const std::filesystem::path& bin) {

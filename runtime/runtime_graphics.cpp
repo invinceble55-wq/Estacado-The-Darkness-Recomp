@@ -176,8 +176,11 @@ struct GraphicsAdapter {
     SettingsPollFn settings_poll{};
     SettingsSavedFn settings_saved{};
     SettingsOverlayOpenFn settings_overlay_open{};
-    SettingsOverlayOpenFn photo_active{};
+    SettingsOverlayOpenFn photo_active{}, photo_sticks{};
+    uint32_t (*photo_view)(void*, float*, float*){};
     void (*open_pc_settings)(void*){};
+    void (*request_menu_photo)(void*){};
+    void (*native_live)(void*, const char*, const char*){};
     TestPadButtonsFn test_pad_buttons{};
     CloseRequestedFn close_requested{};
     SetMenuStateFn set_menu_state{};
@@ -735,6 +738,14 @@ bool InitializeRuntimeGraphics(uint8_t* guest_virtual_base) {
             adapter.module, "rex_gpu_embedded_settings_saved");
         adapter.open_pc_settings = ResolveOptional<decltype(adapter.open_pc_settings)>(
             adapter.module, "rex_gpu_embedded_open_pc_settings");
+        adapter.request_menu_photo = ResolveOptional<decltype(adapter.request_menu_photo)>(
+            adapter.module, "rex_gpu_embedded_request_menu_photo");
+        adapter.native_live = ResolveOptional<decltype(adapter.native_live)>(
+            adapter.module, "rex_gpu_embedded_native_live");
+        adapter.photo_view = ResolveOptional<decltype(adapter.photo_view)>(
+            adapter.module, "rex_gpu_embedded_photo_lens");
+        adapter.photo_sticks = ResolveOptional<SettingsOverlayOpenFn>(
+            adapter.module, "rex_gpu_embedded_photo_sticks");
         adapter.photo_active = ResolveOptional<SettingsOverlayOpenFn>(
             adapter.module, "rex_gpu_embedded_photo_active");
         adapter.settings_overlay_open = ResolveOptional<SettingsOverlayOpenFn>(
@@ -984,6 +995,24 @@ void RuntimeGraphicsSettingsSaved(const std::string& saved, const std::string& s
 
 void RuntimeOpenPcSettings() noexcept {
     if (adapter.open_pc_settings && RuntimeGraphicsIsActive()) adapter.open_pc_settings(adapter.gpu);
+}
+
+void RuntimeRequestMenuPhoto() noexcept {
+    if (adapter.request_menu_photo && RuntimeGraphicsIsActive()) adapter.request_menu_photo(adapter.gpu);
+}
+
+void RuntimeGraphicsNativeLive(const std::string& key, const std::string& value) noexcept {
+    if (adapter.native_live && RuntimeGraphicsIsActive()) adapter.native_live(adapter.gpu,key.c_str(),value.c_str());
+}
+
+bool RuntimePhotoView(float (&offset)[6], float& zoom) noexcept {
+    return adapter.active.load(std::memory_order_acquire) && adapter.gpu &&
+           adapter.photo_view && adapter.photo_view(adapter.gpu, offset, &zoom) != 0;
+}
+
+bool RuntimePhotoSticks() noexcept {
+    return adapter.active.load(std::memory_order_acquire) && adapter.gpu &&
+           adapter.photo_sticks && adapter.photo_sticks(adapter.gpu) != 0;
 }
 
 bool RuntimePhotoActive() noexcept {

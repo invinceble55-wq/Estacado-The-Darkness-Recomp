@@ -308,7 +308,10 @@ void UpdateMenuState(uint8_t* base) {
         ++framesWithoutClient;
     }
     // A few input frames without a client update: none is running.
-    const bool clientRunning = framesWithoutClient < 4;
+    // A world owned by Photo Mode is intentionally not advancing. Slow
+    // renders can generate several input polls before another client frame.
+    // A real modal window still takes priority through the gate below.
+    const bool clientRunning = framesWithoutClient < 4 || RuntimePhotoPaused();
     const Gate gate = ReadGate(base);
     const bool modal = gate.window && gate.modal;
     const int menu = modal && clientRunning ? 2 : (!clientRunning || modal) ? 1 : 0;

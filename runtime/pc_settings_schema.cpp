@@ -89,7 +89,8 @@ const std::vector<PcEditableSettingSpec>& PcEditableSettingsSchema() {
          {{"auto", L"Automatic"}, {"d3d12", L"DirectX 12"}, {"vulkan", L"Vulkan (experimental)"}}},
         {"graphics.auto_hd", L"Graphics Quality", L"Automatic HD textures",
          PcSettingEditorKind::Choice, 0.0, 0.0, 0.0,
-         {{"off", L"Off"}, {"2x", L"2x (recommended)"}, {"4x", L"4x (more detail)"}}},
+         {{"off", L"Off"}, {"2x", L"2x (recommended)"}, {"4x", L"4x (more detail)"},
+          {"detail", L"4x Detail (surface contrast)"}}},
         {"graphics.ray_tracing", L"Graphics Quality", L"Ray tracing (screen-space AO)",
          PcSettingEditorKind::Choice, 0.0, 0.0, 0.0,
          {{"off", L"Off"}, {"low", L"Low (6 rays)"}, {"high", L"High (12 rays)"}}},
@@ -200,6 +201,12 @@ const std::vector<PcEditableSettingSpec>& PcEditableSettingsSchema() {
          PcSettingEditorKind::Choice, 0.0, 0.0, 0.0,
          {{"F1", L"F1"}, {"F2", L"F2"}, {"F4", L"F4"}, {"F5", L"F5"},
           {"F6", L"F6"}, {"F7", L"F7"}, {"F8", L"F8"}, {"F11", L"F11"}}},
+        {"input.photo_key", L"Controls", L"Photo Mode key",
+         PcSettingEditorKind::Choice, 0.0, 0.0, 0.0,
+         {{"F6", L"F6"}, {"F2", L"F2"}, {"F4", L"F4"}, {"F5", L"F5"},
+          {"F7", L"F7"}, {"F8", L"F8"}, {"off", L"Off"}}},
+        {"input.photo_sticks", L"Controls", L"Photo Mode with both sticks",
+         PcSettingEditorKind::Boolean, 0.0, 1.0, 1.0, {}},
         // 0.9.1: prompts follow the device of the latest input (ReXGlue
         // prompt_icons.h, runtime_button_prompts.h).
         {"input.button_prompts", L"Controls", L"Button prompts",
@@ -455,6 +462,12 @@ const PcSettingPresentation& PcSettingPresentationFor(std::string_view key) {
         {"input.vibration_scale", {L"Controller rumble strength.", {}, {}, false, true}},
         {"input.overlay_key",
          {L"Opens these settings during play (Esc also closes them).", {}, {}, false, false}},
+        {"input.photo_key",
+         {L"Open or close Photo Mode during play. If this matches the settings key, "
+          L"Photo Mode uses F6 (F5 if settings uses F6). Restart to apply.", {}, {}, false, false}},
+        {"input.photo_sticks",
+         {L"Click both sticks together to open or close Photo Mode. Disable to pass stick "
+          L"clicks directly to the game. Restart to apply.", {}, {}, false, false}},
         {"input.button_prompts",
          {L"The buttons the game's prompts show. Automatic shows the keys you bound while you "
           L"play with keyboard and mouse, and Xbox buttons again as soon as you use a "

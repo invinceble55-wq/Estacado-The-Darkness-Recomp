@@ -31,13 +31,16 @@ int main(int argc, char** argv) {
         GuestFileAttributes attributes{};
         if (!menu || !title.QueryOpenFile(menu, &attributes) ||
             attributes.endOfFile <= pc_options::kSize ||
-            attributes.endOfFile > pc_options::kSize + 4096) return 8;
+            attributes.endOfFile > pc_options::kSize + 256*1024) return 8;
         std::string contents(attributes.endOfFile, '\0');
         uint32_t read{};
         if (!title.Read(menu, 0, reinterpret_cast<uint8_t*>(contents.data()),
                         uint32_t(contents.size()), &read) || read != contents.size() ||
             contents.find("nc, PC SETTINGS") == std::string::npos ||
-            contents.find(pc_options::kCommand) == std::string::npos ||
+            contents.find("est_options") == std::string::npos ||
+            contents.find(pc_options::kSet) == std::string::npos ||
+            contents.find(pc_options::kPhoto) == std::string::npos ||
+            contents.find(pc_options::kCommand) != std::string::npos ||
             !title.Close(menu)) return 9;
         std::puts("Native menu row and action verified in the guest file view");
     }

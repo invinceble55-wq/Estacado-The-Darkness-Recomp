@@ -29,6 +29,23 @@ It cannot test the Vulkan driver or guarantee that every asset is present.
 Keep the original filenames, directory structure and all files together.
 When more than one file differs only in case, use the exact original spelling.
 
+## In-game settings and Photo Mode
+
+Use **Options > PC Settings** on the title or pause screen to change output
+size, window mode, internal scale, aspect ratio, frame limit, mouse look
+and the controller shortcut. Changes take effect at the next launch.
+Settings live in the native profile's `pc-settings` file. Launch parameters
+and environment overrides take priority for that session. Safe mode
+ignores the saved file and leaves it intact. Fill Screen is available only
+at 1280×800 and 2560×1080.
+
+Use **Pause > Photo Mode**, **F6** or click both sticks together to
+freeze a scene. Use WASD and Q/E or the left stick and bumpers to move.
+Right-drag or use the right stick to look around. H or Y hides the panel.
+With controls hidden, zoom with the mouse wheel, arrow keys or D-pad left/right.
+Press F12 or X to save a BMP in the profile's `screenshots` directory.
+B or F6 exits. Depth of field and color filters require DirectX 12.
+
 ## Steam Deck
 
 In Desktop Mode, launch once from a terminal as above. After choosing your
@@ -76,6 +93,7 @@ ESTACADO_OUTPUT=1080p ESTACADO_FPS=60 ESTACADO_RENDER_SCALE=2 ./estacado
 | `ESTACADO_WINDOW_MODE` | `windowed` (default), `borderless` |
 | `ESTACADO_FILL_SCREEN` | Set to `1` with `1280x800` or `2560x1080` to use the full frame. |
 | `ESTACADO_FPS` | `original` (default) or a whole number from 20 to 240 |
+| `ESTACADO_PHOTO_STICKS` | Set to `0` to disable the L3 + R3 shortcut. |
 | `ESTACADO_MOUSE_LOOK` | Set to `1` to enable mouse aiming with keyboard controls. Escape releases the pointer. |
 | `ESTACADO_FRAME_STATS` | Set to `1` to print periodic frame timing to the terminal. |
 

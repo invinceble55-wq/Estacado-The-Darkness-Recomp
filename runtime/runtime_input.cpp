@@ -48,6 +48,7 @@ std::array<RuntimeMergedInputSlot, XUSER_MAX_COUNT> mergedInputSlots;
 // Back + Start opens the settings overlay (#7): one chord filter per user.
 std::mutex overlayChordMutex;
 std::array<RuntimeOverlayChordFilter, XUSER_MAX_COUNT> overlayChordFilters;
+std::array<RuntimePhotoChordFilter, XUSER_MAX_COUNT> photoChordFilters;
 std::array<RuntimeOverlayRelease, XUSER_MAX_COUNT> overlayReleaseFilters;
 
 using XInputGetCapabilitiesFn = DWORD(WINAPI*)(DWORD, DWORD, XINPUT_CAPABILITIES*);
@@ -650,6 +651,9 @@ uint32_t QueryGuestInputState(uint8_t* base, uint32_t userIndex,
             std::lock_guard<std::mutex> chordLock(overlayChordMutex);
             guest.buttons = overlayChordFilters[actualUserIndex % XUSER_MAX_COUNT].Filter(
                 guest.buttons, nowMs);
+            auto& chord = photoChordFilters[actualUserIndex % XUSER_MAX_COUNT];
+            if (RuntimePhotoSticks()) guest.buttons = chord.Filter(guest.buttons, nowMs);
+            else chord = {};
         }
         guest = RemapRuntimeControllerState(guest, RuntimeInputButtonMapCode());
     }

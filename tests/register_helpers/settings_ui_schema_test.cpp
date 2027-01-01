@@ -93,9 +93,9 @@ int main() {
               present->choices[2].value == "vrr" && present->choices[2].advanced,
           "VSync is On/Off with the VRR variant in the advanced view");
     const auto* hd = schema.Find("graphics.auto_hd");
-    check(hd && !hd->live && hd->choices.size() == 3 &&
+    check(hd && !hd->live && hd->choices.size() == 4 &&
               hd->choices[0].value == "off" && hd->choices[1].value == "2x" &&
-              hd->choices[2].value == "4x",
+              hd->choices[2].value == "4x" && hd->choices[3].value == "detail",
           "automatic HD is opt-in and independent of installed texture packs");
     const auto* indirect = schema.Find("graphics.path_tracing");
     const auto* refl = schema.Find("graphics.reflections");

@@ -2,6 +2,7 @@
 #include "guest_run.h"
 #include "guest_memory.h"
 #include "player_paths.h"
+#include "native_settings.h"
 #include "input.h"
 #include "engines.h"
 #include "display_config.h"
@@ -22,7 +23,7 @@
 namespace {
 using namespace native_player;
 constexpr const char* help =
-    "Estacado 0.15.2  |  Linux x86-64, Vulkan\n"
+    "Estacado 0.16.0  |  Linux x86-64, Vulkan\n"
     "Usage: ./estacado [--safe-mode | --steam-deck] [--select | extracted game directory]\n"
     "       ./estacado --check <extracted game directory>\n"
     "The first launch asks for the folder containing default.xex.\n"
@@ -63,6 +64,7 @@ int Start(const fs::path& root, const LinuxSaveRoot& profile, bool& blocked) {
     if (!fs::is_regular_file(lib / "librexgpu-xenos.so"))
         throw std::runtime_error("Graphics plugin missing. Extract the whole archive, including lib.");
     LinuxSetEngineDirectory(lib);
+    LinuxSetPhotoDirectory(profile.path()/"screenshots");
     const auto& display = linux_display::StartupDisplay();
     LinuxGuestMemory space;
     auto* base = space.data();
@@ -88,7 +90,7 @@ int Run(int argc, char** argv, bool& blocked, bool& interactive) {
         const std::string_view arg = argv[i];
         if (!positional && arg == "--") positional = true;
         else if (!positional && arg == "--help") { std::fputs(help,stdout); return 0; }
-        else if (!positional && arg == "--version") { std::puts("Estacado 0.15.2 native Linux"); return 0; }
+        else if (!positional && arg == "--version") { std::puts("Estacado 0.16.0 native Linux"); return 0; }
         else if (!positional && arg == "--select") choose = true;
         else if (!positional && arg == "--safe-mode") safe = true;
         else if (!positional && arg == "--steam-deck") deck = true;
@@ -114,7 +116,7 @@ int Run(int argc, char** argv, bool& blocked, bool& interactive) {
     interactive = !isatty(STDERR_FILENO) && !std::getenv("ESTACADO_NO_DIALOG");
     if (safe) {
         for (const char* name : {"ESTACADO_OUTPUT","ESTACADO_FILL_SCREEN","ESTACADO_WINDOW_MODE",
-                                 "ESTACADO_RENDER_SCALE","ESTACADO_MOUSE_LOOK","ESTACADO_FPS"})
+                                 "ESTACADO_RENDER_SCALE","ESTACADO_MOUSE_LOOK","ESTACADO_FPS","ESTACADO_PHOTO_STICKS"})
             unsetenv(name);
     }
     if (deck) {
@@ -137,6 +139,9 @@ int Run(int argc, char** argv, bool& blocked, bool& interactive) {
     if (!GameFolder(folder))
         throw std::invalid_argument("Select the extracted game folder containing default.xex, Content and System.");
     fs::current_path(profile.path());  // Keep driver caches out of the installation.
+    NativeSettings preferences(profile,safe);
+    menuSettings=&preferences;
+    struct DetachSettings { ~DetachSettings() { menuSettings=nullptr; } } detach;
     try { return Start(folder, profile, blocked); }
     catch (const GuestRuntimeStop&) {
         if (!blocked && LinuxExitRequested()) return 0;

@@ -40,10 +40,73 @@ int main() {
   }
   if (hd2.mip_levels != 9 || hd4.mip_levels != 10 || hd4.width != 512 ||
       !std::equal(hd2.data.rbegin(),hd2.data.rend(),hd4.data.rbegin())) return 6;
+  // The Detail path is deterministic, never changes distant levels, and
+  // leaves the legacy path untouched. Verify the extra contrast on a ramp.
+  {
+    std::vector<hd::Pixel> flat(128*64,{82,82,82}), before;
+    hd::Refine(flat,128,64,105);
+    for (auto p : flat) if (p.r!=82 || p.g!=82 || p.b!=82) return 8;
+    for (int y=0;y<64;++y) for(int x=0;x<128;++x){
+      const int level = 75 + (x*7+y*5)%67;
+      flat[y*128+x]={level,level,level};
+    }
+    before=flat;
+    hd::Refine(flat,128,64,105);
+    int changed=0;
+    for (size_t i=0;i<flat.size();++i) {
+      if (flat[i].r!=flat[i].g || flat[i].g!=flat[i].b ||
+          std::abs(flat[i].r-before[i].r)>12) return 9;
+      if (flat[i].r!=before[i].r) ++changed;
+    }
+    if (changed<100) return 10;
+    DdsImage detail,repeat,texture=base;
+    hd::Encode(before,128,64,texture.data.data());
+    if (!hd::Enhance(texture,4,detail,true) || !hd::Enhance(texture,4,repeat,true) ||
+        detail.data!=repeat.data || detail.mip_levels!=10 || detail.width!=512 ||
+        !std::equal(texture.data.begin()+texture.mip_offsets[1],texture.data.end(),
+                    detail.data.begin()+detail.mip_offsets[3])) return 11;
+    DdsImage rgba=texture;
+    rgba.dxgi_format=77;
+    rgba.data.assign(texture.data.size()*2,0);
+    for (size_t m=0;m<rgba.mip_levels;++m) {
+      rgba.mip_offsets[m]*=2;
+      rgba.mip_row_bytes[m]*=2;
+    }
+    for (size_t i=0;i<texture.data.size();i+=8) {
+      rgba.data[i*2]=255;
+      std::memcpy(&rgba.data[i*2+8],&texture.data[i],8);
+    }
+    if (hd::Enhance(rgba,4,detail) || !hd::Enhance(rgba,4,detail,true) ||
+        detail.dxgi_format!=77 || detail.data.size()!=repeat.data.size()*2) return 12;
+    for (size_t i=0; i<detail.mip_offsets[3];i+=16) {
+      if (!hd::OpaqueAlpha(&detail.data[i])) return 13;
+    }
+    rgba.data[2]=1;
+    if (hd::Enhance(rgba,4,detail,true)) return 14;
+    rgba.data[1]=255;
+    rgba.data[2]=6;
+    if (hd::Enhance(rgba,2,detail,true)) return 15;
+    rgba.data[2]=7;
+    if (!hd::Enhance(rgba,2,detail,true)) return 16;
+    rgba.mip_offsets[0]=1;
+    if (hd::Enhance(rgba,2,detail,true)) return 17;
+  }
+  {
+    auto corrupt=base;
+    corrupt.mip_offsets.back()+=1;
+    if (hd::Enhance(corrupt,4,hd2,true)) return 18;
+    corrupt=base;
+    corrupt.data.pop_back();
+    if (hd::Enhance(corrupt,2,hd2)) return 19;
+    if (hd::Enhance(base,4,base,true)) return 20;
+    corrupt=base;
+    corrupt.mip_rows[2]=0;
+    if (hd::Enhance(corrupt,4,hd2,true)) return 21;
+  }
   // Alpha-tested textures must not be turned opaque.
   base.data[0] = base.data[1] = 0;
   base.data[4] = 255;
-  if (hd::Enhance(base,2,hd2)) return 7;
+  if (hd::Enhance(base,2,hd2) || hd::Enhance(base,4,hd2,true)) return 7;
   std::cout << "Auto HD checks passed\n";
   return 0;
 }

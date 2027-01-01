@@ -40,8 +40,7 @@ inline bool GameFolder(const fs::path& dir) {
            fs::is_directory(GameChild(dir, "Content"), ec) && fs::is_directory(GameChild(dir, "System"), ec);
 }
 
-inline fs::path PreviousGame(const LinuxSaveRoot& profile) {
-    const auto path = profile.path() / "game-directory";
+inline std::string ReadProfileFile(const fs::path& path) {
     int fd = open(path.c_str(), O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK);
     if (fd < 0) return {};
     struct stat st{};
@@ -53,18 +52,19 @@ inline fs::path PreviousGame(const LinuxSaveRoot& profile) {
     const ssize_t n = read(fd,bytes.data(),bytes.size());
     close(fd);
     if (n != st.st_size || bytes.find('\0') != std::string::npos) return {};
+    return bytes;
+}
+
+inline fs::path PreviousGame(const LinuxSaveRoot& profile) {
+    const auto path = profile.path() / "game-directory";
+    const auto bytes = ReadProfileFile(path);
     return GameFolder(bytes) ? fs::path(bytes) : fs::path{};
 }
 
-inline void RememberGame(const LinuxSaveRoot& profile, const fs::path& game) {
-    const auto& bytes = game.native();
-    if (!GameFolder(game) || bytes.size() > 4096 || bytes.find('\0') != std::string::npos)
-        throw std::invalid_argument("Select the extracted game folder containing default.xex, Content and System.");
-    if (PreviousGame(profile) == game) return;
-    const auto target = profile.path() / "game-directory";
+inline void WriteProfileFile(const fs::path& target, const std::string& bytes) {
     auto temp = target.string() + ".XXXXXX";
     const int fd = mkstemp(temp.data());
-    if (fd < 0) throw std::system_error(errno, std::generic_category(), "Cannot save the game path");
+    if (fd < 0) throw std::system_error(errno, std::generic_category(), "Cannot write player preferences");
     size_t done = 0;
     int error = 0;
     while (done < bytes.size()) {
@@ -78,7 +78,16 @@ inline void RememberGame(const LinuxSaveRoot& profile, const fs::path& game) {
     if (!error && rename(temp.c_str(), target.c_str()) < 0) error = errno;
     if (error) {
         unlink(temp.c_str());
-        throw std::system_error(error, std::generic_category(), "Cannot save the game path");
+        throw std::system_error(error, std::generic_category(), "Cannot write player preferences");
     }
+}
+
+inline void RememberGame(const LinuxSaveRoot& profile, const fs::path& game) {
+    const auto& bytes = game.native();
+    if (!GameFolder(game) || bytes.size() > 4096 || bytes.find('\0') != std::string::npos)
+        throw std::invalid_argument("Select the extracted game folder containing default.xex, Content and System.");
+    if (PreviousGame(profile) == game) return;
+    const auto target = profile.path() / "game-directory";
+    WriteProfileFile(target, bytes);
 }
 }  // namespace native_player

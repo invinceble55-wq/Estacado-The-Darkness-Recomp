@@ -208,7 +208,8 @@ add_custom_command(OUTPUT unresolved-imports.txt missing_imports.cpp
 add_custom_target(estacado-import-audit DEPENDS unresolved-imports.txt missing_imports.cpp)
 
 # This binary is interactive only. No replay scripts or generated input.
-add_executable(estacado player.cpp missing_imports.cpp "${RT}/runtime_widescreen.cpp")
+add_executable(estacado player.cpp missing_imports.cpp native_menu.cpp
+    "${RT}/runtime_widescreen.cpp" "${RT}/runtime_photo_camera.cpp")
 target_compile_options(estacado PRIVATE -march=x86-64-v3 -fms-extensions)
 target_include_directories(estacado PRIVATE "${SDL_HEADERS}" "${RT}" "${PPC_DIR}" "${SIMDE_DIR}")
 target_link_libraries(estacado PRIVATE estacado-guest estacado-host)
@@ -219,3 +220,4 @@ install(TARGETS estacado-lzx LIBRARY DESTINATION lib)
 # binaries needed by the player, never the replay harness or any title data.
 install(FILES "${REX_BIN}/librexgpu-xenos.so" "${REX_BIN}/librexruntime.so" DESTINATION lib)
 guest_device_test(player-paths player_paths_test.cpp)
+guest_device_test(native-settings native_settings_test.cpp)

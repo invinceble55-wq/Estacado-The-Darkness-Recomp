@@ -77,7 +77,9 @@ upscaling and frame generation.
 - For sharper surfaces without installing a pack, choose **Graphics Quality >
   Automatic HD textures > 2x** in the launcher and press **Play**. The game
   builds eligible textures locally while you play. **4x** uses more memory.
-  The default is **Off**. Restart the game after changing the setting.
+  **4x Detail** also enhances local contrast on eligible original surfaces,
+  so the effect can be visible farther from the camera. It uses the player's
+  own textures. The default is **Off**. Restart the game after changing it.
 - **Motion blur on/off** and support for **HD texture packs**: folder-based
   replacements made by players. No pack is included or provided (the game's
   textures belong to its publisher); [docs/HD_TEXTURE_PACKS.md](docs/HD_TEXTURE_PACKS.md)
@@ -192,10 +194,15 @@ over the old one without touching your progress.
 
 ## Settings overview
 
-Choose **Options > PC Settings** at the title or from pause. You can also
-open the launcher or press **F1** in the game. Changes to resolution,
-widescreen, language and a few graphics options apply at the next start; the
-launcher says so for each.
+Choose **Options > PC Settings** on the title screen or in the pause menu.
+These pages use the game's own controls and show the selected value and
+when it takes effect. Settings marked **DX12** require DirectX 12. Select
+a value to save it and return to the previous page. Back leaves a page
+without making a new selection.
+
+On Windows, **All PC Settings** or **F1** opens the full panel with
+advanced options. The launcher uses the same preferences. On native Linux
+the game offers [Vulkan player settings](docs/NATIVE_LINUX.md).
 
 - **Performance / Frame Rate**: *Frame rate* (Original 30, 60, display
   refresh, custom, uncapped), *VSync* (VSync, VRR/G-SYNC/FreeSync,
@@ -263,19 +270,23 @@ request with it.
 
 ## Photo Mode, performance and graphics
 
-- Open **Options > PC Settings** at the title or while paused. Adjust
-  frame limits, display, graphics, audio and controls there. The launcher
-  and the in-game panel share settings. Some changes require a restart.
-- **Photo Mode now pauses gameplay.** Press **F6** in play or select
-  **Options > PC Settings > Photo Mode on resume** while paused and
-  return to play. Move with WASD, change height with Q/E and drag the
-  right mouse button to look. On a controller use both sticks and the
-  shoulder buttons. Use **Near clip** to cut away nearby objects,
-  including weapons. This can also hide parts of the environment.
-  Adjust the lens, focus, depth of field, filter, exposure, saturation,
-  contrast and vignette. **Save photo** or **F12** writes a BMP to your
-  screenshots folder. Press **F6** or **Back** to resume. Moving beyond
-  the original view can reveal missing geometry.
+- Select **Pause > Photo Mode**. From live gameplay, press **F6** or
+  click both sticks together (**L3 + R3**). No launcher is needed.
+  On Windows, change the key or disable the stick shortcut in
+  **Options > PC Settings > Controls**. Restart to apply the binding.
+- Gameplay freezes while the camera moves. Move with **WASD**, rise or
+  descend with **E/Q** and hold the right mouse button to look around.
+  On a pad use both sticks and the shoulder buttons. Press **H/Y** to
+  hide controls or **R** to reset. With controls hidden, zoom with the mouse
+  wheel, arrow keys or D-pad left/right. Use **Save photo**, **F12** or **X**
+  to save a clean BMP. Exit with **Back**, **B** or the toggle shortcut.
+- Pull the camera away from the player to see the full character. Visibility
+  follows the camera within the loaded area. The camera cannot load another
+  room or create surfaces the original level never contained.
+- On DirectX 12, adjust focus, depth of field, filters, exposure,
+  saturation, contrast and vignette. **Near clip** can also hide the nearby
+  environment. Leave it at zero for normal framing. Vulkan supports camera
+  movement, rotation, zoom and capture without these depth and color effects.
 - **Performance / Frame Rate** adds experimental frame generation.
   Leave it off or try 2x on supported GeForce RTX 40 and 50 cards.
   3x and 4x need compatible RTX 50 hardware. Restart to apply.

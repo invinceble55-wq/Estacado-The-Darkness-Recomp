@@ -1,6 +1,7 @@
 // In-game text from a local language pack: see runtime_language_pack.h.
 #include "runtime_language_pack.h"
-#include "runtime_pc_options.h"
+#include "runtime_native_choices.h"
+#include "runtime_native_menu.h"
 #include "runtime_graphics.h"
 #include "runtime_button_prompts.h"
 
@@ -25,33 +26,7 @@
 #include <unordered_set>
 
 extern "C" PPC_FUNC(__imp__sub_82787CC0);
-extern "C" PPC_FUNC(__imp__sub_82785F90);
-
-// cg_submenu's single-CStr dispatcher. Intercept our private menu name before
-// the title copies/consumes the argument. All other commands run unmodified.
-PPC_FUNC(sub_82785F90) {
-    if (PPC_LOAD_U32(ctx.r3.u32 + 16) == 0x8237EAF8 && ctx.r4.u32) {
-        const uint32_t arg = PPC_LOAD_U32(ctx.r4.u32);
-        const uint32_t data = arg ? PPC_LOAD_U32(arg + 4) : 0;
-        if (data) {
-            const bool wide = (PPC_LOAD_U16(data) & 0x8000) != 0;
-            bool match = true;
-            for (uint32_t i = 0; i < sizeof(pc_options::kCommand); ++i) {
-                const uint32_t ch = wide ? PPC_LOAD_U16(data + 2 + i * 2) : PPC_LOAD_U8(data + 2 + i);
-                if (ch != uint8_t(pc_options::kCommand[i])) {
-                    match = false;
-                    break;
-                }
-            }
-            if (match) {
-                RuntimeOpenPcSettings();
-                std::fprintf(stderr, "RUNTIME_PC_OPTIONS selected=1\n");
-                return;
-            }
-        }
-    }
-    __imp__sub_82785F90(ctx, base);
-}
+#include "runtime_native_dispatch.inl"
 extern "C" PPC_FUNC(__imp__sub_8238BD10);
 extern "C" PPC_FUNC(__imp__sub_8237B890);
 extern "C" PPC_FUNC(__imp__sub_8234C900);
@@ -309,7 +284,9 @@ PPC_FUNC(sub_82787CC0) {
     // controller prompt templates and button names, while keyboard prompts
     // are wanted.
     std::optional<std::u16string> prompt;
-    if (PPC_LOAD_U8(ctx.r4.u32) == 'C') {
+    if (PPC_LOAD_U8(ctx.r4.u32) == 'E') {
+        prompt = RuntimeNativeMenuText(ReadKey(base,ctx.r4.u32));
+    } else if (PPC_LOAD_U8(ctx.r4.u32) == 'C') {
         const std::string key = ReadKey(base, ctx.r4.u32);
         if (!key.empty()) prompt = RuntimeKeyboardPromptText(key);
     }

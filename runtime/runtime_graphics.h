@@ -1,4 +1,5 @@
 #pragma once
+#include "runtime_photo_bridge.h"
 
 #include <atomic>
 #include <cstdint>
@@ -136,11 +137,8 @@ bool RuntimeGraphicsSettingsConfigure(const std::string& schema, const std::stri
 bool RuntimeGraphicsSettingsPoll(std::string& changes);
 void RuntimeGraphicsSettingsSaved(const std::string& saved, const std::string& status) noexcept;
 void RuntimeOpenPcSettings() noexcept;
-bool RuntimePhotoActive() noexcept;
-inline std::atomic<bool> g_runtimePhotoPaused{false};
-inline bool RuntimePhotoPaused() noexcept {
-    return g_runtimePhotoPaused.load(std::memory_order_acquire);
-}
+
+void RuntimeGraphicsNativeLive(const std::string& key, const std::string& value) noexcept;
 bool RuntimeGraphicsSettingsOverlayOpen() noexcept;
 // Developer test input: the script's virtual controller buttons (`pad`, XInput
 // wButtons), 0 without a driving script. Joins the native controller path.

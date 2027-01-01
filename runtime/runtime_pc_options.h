@@ -1,115 +1,249 @@
 #pragma once
+#include "runtime_native_choices.h"
 
 #include <algorithm>
 #include <array>
 #include <cstdint>
 #include <cstring>
+#include <map>
 #include <string>
 #include <vector>
 
-// Extend the in-memory big-endian menu registry from the player's own copy.
-// No replacement menu assets are stored. See scripts/darkness_text_formats.py
-// for the XCR layout and the reference decoder used for the round-trip test.
+// Retail CubeWnd contains two serialized registries. Keep the original LE
+// registry, keys, text, style and shared blocks. Only extend the in-memory BE
+// registry, after checking the exact supported layout.
 namespace pc_options {
 using Bytes = std::vector<uint8_t>;
 constexpr size_t kSize = 399536;
-constexpr char kCommand[] = "estacado_pc_settings";
-
 inline uint32_t Read(const Bytes& bytes, size_t at) {
     uint32_t v;
-    std::memcpy(&v, bytes.data() + at, sizeof(v));
-    return v;  // The directory and tree are little endian even in XCR_BE.
+    std::memcpy(&v, bytes.data()+at, sizeof(v));
+    return v;
 }
 inline void Put(Bytes& bytes, size_t at, uint32_t v) {
-    std::memcpy(bytes.data() + at, &v, sizeof(v));
+    std::memcpy(bytes.data()+at, &v, sizeof(v));
 }
+
+class CubeMenu {
+    // Node blocks may occur multiple times in the tree. Keep their identity
+    // and emit the block only at its first reference, like the game loader.
+    struct Node {
+        uint16_t hash;
+        uint32_t flags, block;
+    };
+    using Rows = std::vector<Node>;
+    static constexpr size_t kStart = 199838, kPool = kStart + 116120;
+    static constexpr uint32_t kFresh = 65536;
+    std::map<uint32_t, Rows> blocks_;
+    std::map<std::string,uint32_t> strings_;
+    std::map<uint32_t,uint32_t> slots_;
+    uint32_t fresh_ = kFresh;
+    size_t cursor_ = kStart + 20;
+    Bytes pool_, out_;
+    bool failed_ = false;
+
+    bool ReadBlock(const Bytes& src, uint32_t block, size_t count, unsigned depth) {
+        if (depth > 24 || cursor_ + ((count+1)/2)*4 > kPool-4) return false;
+        auto& rows = blocks_[block];
+        const size_t hashes = cursor_;
+        cursor_ += ((count+1)/2)*4;
+        for (size_t i=0; i<count; ++i) {
+            if (cursor_+8 > kPool-4 || Read(src,cursor_) != 0) return false;
+            uint16_t hash;
+            std::memcpy(&hash,src.data()+hashes+2*i,2);
+            const uint32_t flags = Read(src,cursor_+4);
+            cursor_ += 8;
+            uint32_t child = 0;
+            if (flags & 1) {
+                if (cursor_+4 > kPool-4) return false;
+                const uint32_t x = Read(src,cursor_);
+                cursor_ += 4;
+                if (const uint32_t n = (x>>1)&32767) {
+                    child = x>>16;
+                    if (!child) return false;
+                    if (!blocks_.count(child) && !ReadBlock(src,child,n,depth+1)) return false;
+                    if (blocks_.at(child).size() != n) return false;
+                }
+            }
+            rows.push_back({hash,flags,child});
+        }
+        return true;
+    }
+    void Word(uint32_t v) {
+        out_.resize(out_.size()+4);
+        Put(out_,out_.size()-4,v);
+    }
+    uint32_t Allocate(const Rows& rows) {
+        const uint32_t n = uint32_t(rows.size());
+        const bool wide = std::any_of(rows.begin(),rows.end(),[](const Node& r) { return r.flags&1u; });
+        const uint32_t wideCount = Read(out_,kStart+4), smallCount = Read(out_,kStart+8);
+        const uint32_t hashes = Read(out_,kStart+12);
+        const uint32_t start = wideCount*4+smallCount*3+hashes;
+        if (n>32767 || start+(n+1)/2+n*(wide?4:3)>65535) failed_=true;
+        Put(out_,kStart+4,wideCount+(wide?n:0));
+        Put(out_,kStart+8,smallCount+(wide?0:n));
+        Put(out_,kStart+12,hashes+(n+1)/2);
+        return (start<<16) | (n<<1) | uint32_t(wide);
+    }
+    void WriteBlock(const Rows& rows) {
+        for (size_t i=0; i<rows.size(); i+=2) {
+            Word(uint32_t(rows[i].hash) | (i+1<rows.size()?uint32_t(rows[i+1].hash)<<16:0));
+        }
+        for (const Node& n : rows) {
+            Word(0);
+            Word(n.flags);
+            if (!(n.flags&1)) continue;
+            if (!n.block) { Word(0); continue; }
+            auto [p, first] = slots_.emplace(n.block,0);
+            const auto& children = blocks_.at(n.block);
+            if (first) p->second = Allocate(children);
+            Word(p->second);
+            if (first) WriteBlock(children);
+        }
+    }
+    void Big16(size_t u) {
+        if (u > 65535) failed_ = true;
+        pool_.push_back(uint8_t(u>>8));
+        pool_.push_back(uint8_t(u));
+    }
+    void Text(Node& node, const std::string& text) {
+        auto [it, first] = strings_.emplace(text,0);
+        if (first) {
+            while (pool_.size() % 4) pool_.push_back(0);
+            const size_t pos = pool_.size();
+            Big16(2);
+            pool_.insert(pool_.end(),text.begin(),text.end());
+            pool_.push_back(0);
+            if (pool_.size()&1) pool_.push_back(0);
+            const size_t ref = pool_.size();
+            Big16(pos/4);
+            it->second = uint32_t(pool_.size()/2);
+            Big16(2);
+            Big16(ref/2);
+            if (pool_.size()>131068) failed_=true;
+        }
+        node.flags = (node.flags&65535u) | (it->second<<16);
+    }
+    Node Copy(Node n) {
+        const uint32_t id = fresh_++;
+        blocks_[id] = blocks_.at(n.block);
+        n.block = id;
+        return n;
+    }
+    void Move(Node& row, int y, bool button=true) {
+        auto& c = blocks_.at(row.block);
+        auto at = std::find_if(c.begin(),c.end(),[](const Node& v){return v.hash==36999;}); // RGN
+        if (at==c.end()) { failed_=true;return; }
+        Text(*at, "0, "+std::to_string(y)+", 20, "+(button?"1":"2"));
+    }
+    Node Label(const std::string& caption, int y) {
+        Node n = Copy(blocks_.at(6298).at(12));  // CubeText heading
+        Text(blocks_.at(n.block).at(1), "nc, "+caption);
+        Move(n,y,false);
+        return n;
+    }
+    Node Button(const std::string& caption, const std::string& action, int y) {
+        Node n = Copy(templateButton_);
+        auto& c = blocks_.at(n.block);
+        Text(c[1],"nc, "+caption);
+        Text(c[2],action);
+        Move(n,y);
+        return n;
+    }
+    static std::string Go(const std::string& id) { return "cg_submenu('"+id+"')"; }
+    Node templateButton_{};
+    Rows& Page(const std::string& id, const std::string& caption) {
+        auto& roots = blocks_.at(0);
+        // Audio is a plain CubeMenu. Its first nine properties provide the
+        // same cancel/back handling, keyboard bindings, grid and typography.
+        Node page = Copy(roots.at(84));
+        Text(page,id);
+        roots.push_back(page);
+        auto& rows = blocks_.at(page.block);
+        rows.resize(9);
+        rows.push_back(Label(caption,2));
+        return rows;
+    }
+    void ExtendMenus() {
+        auto& options = blocks_.at(6298);
+        templateButton_ = options.at(13);
+        for (int i=0;i<7;++i) Move(options.at(13+i),6+i*2);
+        options.insert(options.begin()+13,Button("PC SETTINGS",Go("est_options"),4));
+
+        auto& pause = blocks_.at(18371); // GAMEMENU_real, never multiplayer or title
+        for (int i=0;i<4;++i) Move(pause.at(20+i),10+i*2);
+        pause.insert(pause.begin()+20,Button("PHOTO MODE",Go(kPhoto)+";cg_rootmenu('BACKTOGAME')",8));
+
+        auto& menu = Page("est_options","PC SETTINGS");
+        int y = 4;
+        for (size_t s=0;s<std::size(kSections);++s) {
+            const std::string section(kSections[s]);
+            const std::string id="est_section"+std::to_string(s);
+            menu.push_back(Button(section,Go(id),y));
+            y+=2;
+            auto& page = Page(id,section);
+            int row = 4;
+            for (size_t i=0;i<std::size(kOptions);++i) {
+                const Option& option=kOptions[i];
+                if (option.section!=section) continue;
+                const std::string number=OptionID(i), name="est_choice"+number;
+                const std::string label(option.label);
+                page.push_back(Button(label,Go(name),row));
+                row+=2;
+                auto& choices=Page(name,label);
+                choices.push_back(Label(std::string("\xA7L")+kValue+number,4));
+                for(size_t j=0;j<option.choices.size();++j) {
+                    if (option.choices[j].value.empty()) break;
+                    choices.push_back(Button(std::string(option.choices[j].caption),
+                        Go(SelectCommand(i,j))+";cg_prevmenu()",6+int(2*j)));
+                }
+                if (option.choices[6].value.empty())
+                    choices.push_back(Label(std::string("\xA7L")+kWhen+number,18));
+            }
+            if(row>20) failed_=true;
+        }
+#ifndef __linux__
+        menu.push_back(Button("ALL PC SETTINGS",Go(kCommand),y));
+#endif
+    }
+public:
+    Bytes Build(const Bytes& src) {
+        if (!ReadBlock(src,0,232,0) || cursor_!=kPool-4 ||
+            blocks_.at(0).at(79).block!=6298 || blocks_.at(0).at(152).block!=18371 ||
+            blocks_.at(0).at(84).block!=7456) return {};
+        pool_.assign(src.begin()+kPool,src.end());
+        ExtendMenus();
+        if (failed_) return {};
+        out_.assign(src.begin(),src.begin()+kStart);
+        const auto& roots=blocks_.at(0);
+        Word(1);Word(0);Word(0);Word(0);Word(uint32_t(roots.size()));
+        Allocate(roots);
+        WriteBlock(roots);
+        if(failed_) return {};
+        Word(uint32_t(pool_.size()));
+        out_.insert(out_.end(),pool_.begin(),pool_.end());
+        Put(out_,132,uint32_t(out_.size()-kStart));
+        return std::move(out_);
+    }
+    static bool Supported(const Bytes& b) {
+        if(b.size()!=kSize || std::memcmp(b.data(),"MOS DATAFILE2.0",15) ||
+           std::memcmp(b.data()+96,"XCR_BE",7) || Read(b,136)!=0x203 ||
+           Read(b,128)!=kStart || Read(b,132)!=kSize-kStart || Read(b,kPool-4)!=kSize-kPool)
+            return false;
+        uint32_t hash=2166136261u;
+        for (size_t i=kStart;i<kSize;i++) hash=(hash^b[i])*16777619u;
+        return hash==0xbd78522du;
+    }
+};
 
 inline bool Extend(Bytes& bytes) {
-    if (bytes.size() != kSize || std::memcmp(bytes.data(), "MOS DATAFILE2.0", 15) ||
-        std::memcmp(bytes.data() + 96, "XCR_BE", 7) || Read(bytes, 136) != 0x203) return false;
-    const size_t start = Read(bytes, 128);
-    if (start != 199838 || Read(bytes, 132) != bytes.size() - start) return false;
-    // Only edit the verified retail layout. Leave mods and other layouts alone.
-    uint32_t fingerprint = 2166136261u;
-    for (size_t i = start; i < bytes.size(); ++i) fingerprint = (fingerprint ^ bytes[i]) * 16777619u;
-    if (fingerprint != 0xbd78522du) return false;
-
-    const size_t options = start + 17140, first = start + 17392, pool = start + 116120;
-    if (Read(bytes, options + 8) != ((6298u << 16) | 43u) ||
-        Read(bytes, first + 8) != ((6407u << 16) | 8u) ||
-        Read(bytes, pool - 4) != bytes.size() - pool) return false;
-    // The 21st child has a padding hash. The extra button needs four words in
-    // the parent block, plus two hash words and four 3-word child nodes.
-    // Fix every subsequent block offset, including shared references.
-    size_t pos = start + 20 + 464;
-    uint32_t used = 1044;
-    std::vector<size_t> blocks;
-    while (pos < pool - 4) {
-        if (pos + 8 > pool - 4 || Read(bytes, pos) != 0) return false;
-        const bool extra = (Read(bytes, pos + 4) & 1) != 0;
-        pos += 8;
-        if (!extra) continue;
-        if (pos + 4 > pool - 4) return false;
-        const uint32_t word = Read(bytes, pos);
-        const uint32_t slot = word >> 16, count = (word >> 1) & 0x7fff;
-        if (count) blocks.push_back(pos);
-        pos += 4;
-        if (!count || slot < used) continue;
-        if (slot != used) return false;
-        const uint32_t hashes = (count + 1) / 2;
-        used += hashes + count * ((word & 1) ? 4 : 3);
-        pos += hashes * 4;
-    }
-    if (pos != pool - 4 || used != 38999) return false;
-    for (auto at : blocks) {
-        const uint32_t word = Read(bytes, at);
-        const uint32_t slot = word >> 16;
-        const uint32_t shift = slot < 6393 ? 0 : slot < 6407 ? 4 : 18;
-        Put(bytes, at, word + (shift << 16));
-    }
-    Put(bytes, start + 4, Read(bytes, start + 4) + 1);
-    Put(bytes, start + 8, Read(bytes, start + 8) + 4);
-    Put(bytes, start + 12, Read(bytes, start + 12) + 2);
-    Put(bytes, options + 8, Read(bytes, options + 8) + 2);
-    const size_t hashes = options + 12;
-    std::memmove(bytes.data() + hashes + 28, bytes.data() + hashes + 26, 16);
-
-    // New CStr storages and their value records belong only to the new row
-    // and the seven updated positions. The original pool is shared by menus.
-    auto append16 = [&](size_t value) {
-        bytes.push_back(uint8_t(value >> 8));
-        bytes.push_back(uint8_t(value));
-    };
-    auto value = [&](const std::string& text) {
-        while ((bytes.size() - pool) % 4) bytes.push_back(0);
-        const size_t stringOffset = bytes.size() - pool;
-        append16(2);
-        bytes.insert(bytes.end(), text.begin(), text.end());
-        bytes.push_back(0);
-        if ((bytes.size() - pool) & 1) bytes.push_back(0);
-        const size_t reference = bytes.size() - pool;
-        append16(stringOffset / 4);
-        const uint32_t record = uint32_t((bytes.size() - pool) / 2);
-        append16(2);
-        append16(reference / 2);
-        return record << 16;
-    };
-    auto set = [&](Bytes& target, size_t at, const std::string& text) {
-        const uint32_t flags = Read(target, at + 4) & 0xffff;
-        Put(target, at + 4, flags | value(text));
-    };
-    constexpr size_t stride = 52;
-    Bytes row(bytes.begin() + first, bytes.begin() + first + stride);
-    Put(row, 8, (6411u << 16) | 8u);
-    set(row, 28, "nc, PC SETTINGS");
-    set(row, 36, std::string("cg_submenu('") + kCommand + "')");
-    set(row, 44, "0, 4, 20, 1");
-    for (size_t i = 0; i < 7; ++i) {
-        set(bytes, first + stride * i + 44, "0, " + std::to_string(6 + 2 * i) + ", 20, 1");
-    }
-    Put(bytes, pool - 4, uint32_t(bytes.size() - pool));
-    bytes.insert(bytes.begin() + first, row.begin(), row.end());
-    Put(bytes, 132, uint32_t(bytes.size() - start));
+    if(!CubeMenu::Supported(bytes)) return false;
+    static const Bytes menu = CubeMenu{}.Build(bytes);
+    if(menu.empty()) return false;
+    // Preserve the caller's LE body even for installations with a local edit.
+    bytes.resize(199838);
+    bytes.insert(bytes.end(),menu.begin()+199838,menu.end());
+    Put(bytes,132,uint32_t(bytes.size()-199838));
     return true;
 }
-}  // namespace pc_options
+} // namespace pc_options

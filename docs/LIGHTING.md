@@ -45,6 +45,14 @@ use the sample position of the current depth buffer. Reflections and other
 depth lookups project back to that same position. This keeps shallow
 surfaces such as distant roads from flashing between lighting methods.
 
+In Full mode, lighting on a shallow road can still match its traced
+surface when depth rounding moves a hit a few inches along the same plane.
+A gap between the ranges of street lamps no longer forces the entire
+surface back to baked lighting. Static light samples can reuse the previous
+frame when the camera and surface agree. Reuse stops across cuts, depth
+changes, photo transitions and level changes. Material detail still comes
+from the current frame. Painted lines can shimmer during motion.
+
 ## Performance and troubleshooting
 
 - Try Full at 1× internal scale before raising resolution. Lower the scale
